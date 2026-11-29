@@ -56,7 +56,19 @@ O, HI, LO, C, V, FI, IT = A
 T, S = C.shape
 YR = np.array([int(d[:4]) for d in D])
 nn = lambda x: np.nan_to_num(x, nan=0.0)  # noqa: E731
-prevC = np.vstack([np.full((1, S), np.nan), C[:-1]])
+
+
+def ffill(x):
+    """往下補最後一個有值的（停牌、休息的日子沿用前一個收盤）"""
+    out = x.copy()
+    for t in range(1, len(out)):
+        m = np.isnan(out[t])
+        out[t][m] = out[t - 1][m]
+    return out
+
+
+# 2026-11-29 修正：前一天停牌（沒有收盤）時要跟「最後一個收盤」比，否則停牌後才恢復交易的拆股、減資（例：0050 2025-06 停 5 天後 1 拆 4）抓不到
+prevC = np.vstack([np.full((1, S), np.nan), ffill(C)[:-1]])
 JUMP = np.abs(C / prevC - 1) > 0.11
 JC = np.vstack([np.zeros((1, S)), np.cumsum(np.nan_to_num(JUMP), axis=0)])  # JC[t] = 0..t-1 的跳空次數
 
@@ -118,11 +130,15 @@ def market():
     j = CODES.index("0050")
     c, o = C[:, j].astype(float), O[:, j].astype(float)
     ac, ao = c.copy(), o.copy()  # 拆股日（單日變動超過 11%）之前的價格乘上比例
-    for t in range(1, T):
-        if c[t] and c[t - 1] and abs(c[t] / c[t - 1] - 1) > 0.11:
-            k = c[t] / c[t - 1]
+    last = np.nan
+    for t in range(T):
+        if np.isnan(c[t]):
+            continue
+        if not np.isnan(last) and abs(c[t] / last - 1) > 0.11:  # 跟最後一個收盤比（中間可能停牌好幾天）
+            k = c[t] / last
             ac[:t] *= k
             ao[:t] *= k
+        last = c[t]
     return ac, ao
 
 
@@ -242,26 +258,31 @@ def part_retail():
         s = has & (p >= lo) & (p < hi)
         stat_mkt(nm + "：5 天", s, M5, has)
         stat_mkt(nm + "：20 天", s, M20, has)
-    # 策略：跟散戶反著做 → 散戶偏多（前 30%）時空手、其他時間抱 0050；對照一直抱
-    for th, nm in ((0.7, "散戶前 30% 偏多時空手"), (0.9, "散戶前 10% 偏多時空手")):
-        hold = np.zeros(T, bool)
-        eq, bh = 1.0, 1.0
-        pk_e, pk_b, dd_e, dd_b = 1.0, 1.0, 0.0, 0.0
-        days_in = 0
-        start = np.argmax(has)
-        for t in range(start, T - 1):
-            r = MC[t + 1] / MC[t] - 1
-            if np.isnan(r):
-                continue
-            inmkt = not (p[t] >= th)
-            if inmkt:
-                eq *= 1 + r
-                days_in += 1
-            bh *= 1 + r
-            pk_e, pk_b = max(pk_e, eq), max(pk_b, bh)
-            dd_e, dd_b = min(dd_e, eq / pk_e - 1), min(dd_b, bh / pk_b - 1)
-        print("・%s（收盤判斷、隔天起算）：總報酬 %+.0f%%、最大跌幅 %.0f%%、在場 %d%% 的日子；一直抱 0050：%+.0f%%、最大跌幅 %.0f%%" % (
-            nm, (eq - 1) * 100, dd_e * 100, days_in * 100 / max(1, T - 1 - start), (bh - 1) * 100, dd_b * 100))
+    # 策略：跟散戶反著做 → 散戶偏多時空手、其他時間抱 0050；對照一直抱
+    # 期貨資料收盤後才出來：第 t 天的訊號，t+1 開盤進出，報酬算 t+1 開盤到 t+2 開盤（2026-11-28 改，原本用收盤算是偷看）
+    start = np.argmax(has)
+    for th, nm, flip in ((0.7, "散戶前 30% 偏多時空手（反著做）", False), (0.9, "散戶前 10% 偏多時空手（反著做）", False),
+                         (0.3, "散戶後 30% 偏空時空手（跟著散戶）", True)):
+        for y0, y1 in ((2019, 2026), (2019, 2022), (2023, 2026)):
+            eq = bh = pe = pb = 1.0
+            de = db = 0.0
+            inn = tot = 0
+            for t in range(start, T - 2):
+                if not (y0 <= YR[t] <= y1):
+                    continue
+                r = MO[t + 2] / MO[t + 1] - 1
+                if np.isnan(r):
+                    continue
+                tot += 1
+                bh *= 1 + r
+                out = (p[t] < th) if flip else (p[t] >= th)
+                if not out:
+                    eq *= 1 + r
+                    inn += 1
+                pe, pb = max(pe, eq), max(pb, bh)
+                de, db = min(de, eq / pe - 1), min(db, bh / pb - 1)
+            print("・%s %d～%d：%+.0f%%（最大跌幅 %.0f%%、在場 %d%%）｜一直抱 0050 %+.0f%%（最大跌幅 %.0f%%）" % (
+                nm, y0, y1, (eq - 1) * 100, de * 100, inn * 100 / max(1, tot), (bh - 1) * 100, db * 100))
     print()
 
 
