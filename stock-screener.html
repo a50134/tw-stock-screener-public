@@ -1,7 +1,7 @@
 <title>條件選股室</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700&display=swap">
 <style>
 :root{
   --bg:#F2F4F6;--surface:#FFFFFF;--surface2:#EAEEF1;--line:#D8DEE3;--ink:#131B23;--ink2:#4F5E6B;--ink3:#8492A0;
@@ -123,6 +123,11 @@ tr.row{cursor:pointer}
 tr.row:hover td{background:var(--surface2)}
 tr.row.sel td{background:var(--accent-soft)}
 .sid{font-family:var(--mono);color:var(--ink3);font-size:12px;margin-right:6px}
+/* 2026-11-29 使用者要的：股票代號和名稱用不同字型＋背景色區分，不傷眼（明體＋米黃底，深色模式用深棕底） */
+.stk{font-family:"Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif;font-weight:700;background:#FFF3D6;color:#68400F;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.stk .sid{font-family:inherit;color:inherit;font-size:inherit;margin-right:5px}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .stk{background:#3A2E14;color:#E9C77E}}
+:root[data-theme="dark"] .stk{background:#3A2E14;color:#E9C77E}
 .miss{color:var(--ink3)}
 .pill{display:inline-block;min-width:34px;padding:0 6px;border-radius:9px;background:var(--surface2);text-align:center}
 .pill.full{background:var(--accent-soft);color:var(--accent);font-weight:600}
@@ -1816,7 +1821,7 @@ function renderTable(){
   const cls=x=>x>0?'up':x<0?'down':'flat';
   const head=`<thead><tr>${cols.map(c=>`<th data-k="${c.k}" class="${c.k===sortKey?'sorted':''}" aria-sort="${c.k===sortKey?(sortDir>0?'ascending':'descending'):'none'}">${esc(c.n)}${c.k===sortKey?(sortDir>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead>`;
   const body=rows.length?rows.map(x=>{const s=x.s;
-    let t=`<td><button class="star" type="button" data-star="${s.id}" aria-pressed="${S.watch.includes(s.id)}" aria-label="自選股">★</button><span class="sid">${s.id}</span>${esc(s.name)}${W?(x.hit?'':'<span class="newb off">未符合</span>'):(RES._new.has(s.id)?'<span class="newb">新</span>':'')}</td><td class="${cls(x.chg)}">${s.c[T].toFixed(s.c[T]<100?2:1)}</td><td class="${cls(x.chg)}">${pct(x.chg)}</td>`;
+    let t=`<td><button class="star" type="button" data-star="${s.id}" aria-pressed="${S.watch.includes(s.id)}" aria-label="自選股">★</button><span class="stk"><span class="sid">${s.id}</span>${esc(s.name)}</span>${W?(x.hit?'':'<span class="newb off">未符合</span>'):(RES._new.has(s.id)?'<span class="newb">新</span>':'')}</td><td class="${cls(x.chg)}">${s.c[T].toFixed(s.c[T]<100?2:1)}</td><td class="${cls(x.chg)}">${pct(x.chg)}</td>`;
     {const pl=x.pl,sg=x.sg,fp=v=>v.toFixed(v<100?2:1);t+=pl?`<td class="${pl.state==='ok'?'':'wait'}" title="${esc(pl.note)}">${fp(pl.lo)}~${fp(pl.hi)}${pl.state==='ok'?'':' 等'}</td><td>${fp(pl.stop)}</td>`:'<td class="miss">—</td><td class="miss">—</td>';
       t+=`<td><span class="sg ${sg.sell?'sell':'zero'}">賣 ${sg.sell}</span><span class="sg ${sg.add?'add':'zero'}">加 ${sg.add}</span></td>`;
       {const z=pl?sizing(tick((pl.lo+pl.hi)/2),pl.stop):null;t+=`<td class="${z&&z.sh?'':'miss'}">${z?fmtSh(z.sh):'—'}</td>`}
@@ -1886,7 +1891,7 @@ function renderDetail(){
   if(isFinite(mgT)&&isFinite(shT)&&mgT>0)m.push(`券資比 ${(shT/mgT*100).toFixed(1)}%`);
   m.push(D[T]+' 收盤');
   if(s.lite)m.push('<span class="litenote">全市場查詢：只有日K與外資、投信買賣，沒有營收、財報、新聞</span>');
-  $('#dh').innerHTML=`<span class="nm"><span class="sid">${s.id}</span>${esc(s.name)}</span><span class="px ${cls}">${s.c[T].toFixed(2)}</span><span class="num ${cls}">${pct(ch)}</span><span class="meta">${m.map(x=>`<span>${x}</span>`).join('')}</span>`;
+  $('#dh').innerHTML=`<span class="nm"><span class="stk"><span class="sid">${s.id}</span>${esc(s.name)}</span></span><span class="px ${cls}">${s.c[T].toFixed(2)}</span><span class="num ${cls}">${pct(ch)}</span><span class="meta">${m.map(x=>`<span>${x}</span>`).join('')}</span>`;
   $('#matchlist').innerHTML=RES._act.length?RES._act.map((c,i)=>{const r=rec.r[i];const d=CONDS[c.type];return `<span class="mtag ${r.ok?'ok':'no'}" title="${esc(r.t)}">${r.ok?'✓':'✗'} ${esc(d.name)}${r.t?'：'+esc(r.t):''}</span>`}).join(''):'<span class="mtag">尚未設定條件</span>';
   renderHealth(s);renderTri(s);renderCyc(s);renderPlan(s);renderCalc(s);renderBroker(s);renderNews(s);drawK(s);drawRev(s);renderFin(s);renderRange(s);
 }
@@ -2071,7 +2076,7 @@ function renderCyc(s){const el=$('#cyc'),on=isCyc(s),tg=`<label class="pnote"><i
    <div>${cycSet()}</div><p class="disc">股價沒有還原除權息，配息多的年份高低點會偏高一點。這是依過去區間算的參考價，景氣可能比過去更好或更差，不是投資建議。</p>`}
 function renderCycBox(){const L=cycList(),act=L.filter(x=>x.z.v!=='mid'&&x.z.v!=='short'),nShort=L.filter(x=>x.z.v==='short').length,fp=v=>v.toFixed(v<100?2:1);
   $('#cycBox').innerHTML=`<div class="mhead"><h3>🔁 景氣循環股（另外看，不經過 ①～③）</h3><span class="badge">${L.length} 檔循環股・${act.length} 檔要注意</span></div>${cycSet()}${nShort?`<p class="pnote" style="color:var(--amber)">有 ${nShort} 檔只有不到 3 年的股價，先不判斷買賣。到「資料來源」複製新版 fetch_finmind.py（會多抓 6 年股價），GitHub 排程裡的版本也要換，之後就會出現。</p>`:''}
-   ${act.length?`<div class="tbl-wrap"><table><thead><tr><th>股票</th><th>判斷</th><th>收盤</th><th>位置</th><th>平均低／高</th><th>參考價</th><th>年數</th></tr></thead><tbody>${act.map(({s,z,held})=>`<tr class="row" data-sop="${s.id}"><td><span class="sid">${s.id}</span>${esc(s.name)}${held?'<span class="newb">持有</span>':''}</td><td style="font-family:var(--sans);white-space:normal">${CYCV[z.v][0]} ${CYCV[z.v][1]}${z.v==='news'?`<br><small>${esc(z.news[0].dir+'：'+z.news[0].title)}</small>`:''}</td><td>${fp(z.c)}</td><td>${z.pos.toFixed(0)}%</td><td>${fp(z.lo)} / ${fp(z.hi)}</td><td>${z.zone==='sell'?'賣 ≥ '+fp(z.sell):z.zone==='buy'?'買 '+z.lots.map(fp).join('、'):'—'}</td><td class="${z.short?'wait':''}">${z.years}</td></tr>`).join('')}</tbody></table></div>`:'<p class="pnote">目前沒有循環股在平均低點或高點附近，也沒有原料大漲大跌的新聞。</p>'}
+   ${act.length?`<div class="tbl-wrap"><table><thead><tr><th>股票</th><th>判斷</th><th>收盤</th><th>位置</th><th>平均低／高</th><th>參考價</th><th>年數</th></tr></thead><tbody>${act.map(({s,z,held})=>`<tr class="row" data-sop="${s.id}"><td><span class="stk"><span class="sid">${s.id}</span>${esc(s.name)}</span>${held?'<span class="newb">持有</span>':''}</td><td style="font-family:var(--sans);white-space:normal">${CYCV[z.v][0]} ${CYCV[z.v][1]}${z.v==='news'?`<br><small>${esc(z.news[0].dir+'：'+z.news[0].title)}</small>`:''}</td><td>${fp(z.c)}</td><td>${z.pos.toFixed(0)}%</td><td>${fp(z.lo)} / ${fp(z.hi)}</td><td>${z.zone==='sell'?'賣 ≥ '+fp(z.sell):z.zone==='buy'?'買 '+z.lots.map(fp).join('、'):'—'}</td><td class="${z.short?'wait':''}">${z.years}</td></tr>`).join('')}</tbody></table></div>`:'<p class="pnote">目前沒有循環股在平均低點或高點附近，也沒有原料大漲大跌的新聞。</p>'}
    <p class="hint2">位置 0%＝近幾年平均低點、100%＝平均高點。買進區、賣出區和原料新聞的股票會一起出現在 Discord／LINE 報告。「年數」是黃色代表資料不到 3 年。</p>`}
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.cyp;if(k){const v=parseFloat(e.target.value);if(!(v>=0)||(k==='n'||k==='d')&&v<1)return;S.cycP[k]=k==='n'||k==='d'?Math.round(v):v;save();run();return}const id=e.target.dataset&&e.target.dataset.cyc;if(id==null)return;const s=DATA.stocks.find(x=>x.id===id)||EXTRA[id];if(!s)return;S.cyc[id]=e.target.checked;save();run()});
 $('#cycBox').addEventListener('click',e=>{const tr=e.target.closest('tr[data-sop]');if(tr)pickStock(tr.dataset.sop)});
@@ -2178,7 +2183,7 @@ function renderSOP(){if(!DATA)return;const P=S.sop;
   window.__SOP={rescue:macroRescue(),cyc:cycList().map(({s,z,held})=>({id:s.id,name:s.name,close:z.c,verdict:z.v,lo:+z.lo.toFixed(2),hi:+z.hi.toFixed(2),buy:+z.buy.toFixed(2),sell:+z.sell.toFixed(2),lots:z.lots,years:z.years,held,news:z.news.slice(0,3).map(n=>n.title)})),date:D[T],risk,gapMax:P.gapMax,gapNo:P.gapNo,gapDown:P.gapDown,strategy:st.name,rows:SOPRES.rows.map(({s,hc,vd})=>({id:s.id,name:s.name,prev:s.c[T],grade:hc.grade,score:hc.score,lo:vd.pl?vd.pl.lo:null,hi:vd.pl?vd.pl.hi:null,chase:vd.chase??null,stop:vd.pl?vd.pl.stop:null,t1:vd.pl?vd.pl.t1:null,state:vd.pl?vd.pl.state:null,note:vd.pl?vd.pl.note:''}))};
   $('#sopTbl').innerHTML=`<thead><tr><th>股票</th><th>健檢</th><th>主力(5日)</th><th>昨收</th><th>參考買進區間</th><th>不追價</th><th>停損</th><th>今日價格</th><th>判斷</th><th>理由</th><th>可買</th></tr></thead><tbody>`+
     (s3.length?s3.map(({s,hc})=>{const px=+P.px[s.id]||0,vd=verdict(s,T,px,risk),pl=vd.pl;let q='—';if(pl&&(vd.v==='buy'||vd.v==='pre')){const z=sizing(px>0?px:tick((pl.lo+vd.chase)/2),pl.stop);if(z){q=fmtSh(risk==='高'&&vd.v==='buy'?Math.floor(z.sh/2):z.sh)}}
-      return `<tr class="row" data-sop="${s.id}"><td><span class="sid">${s.id}</span>${esc(s.name)}</td><td><span class="gr g${hc.grade}">${hc.grade}</span> ${hc.score}</td><td>${(b=>b?`<span class="${b.d5.net>0?'up':b.d5.net<0?'down':''}">${b.verdict} ${(b.d5.net>0?'+':'')+b.d5.net.toLocaleString()}</span>`:'<span class="miss">—</span>')(bkOf(s.id,T))}</td><td>${fp2(s.c[T])}</td><td>${pl?fp2(pl.lo)+'～'+fp2(pl.hi):'—'}</td><td>${vd.chase?fp2(vd.chase):'—'}</td><td>${pl?fp2(pl.stop):'—'}</td>
+      return `<tr class="row" data-sop="${s.id}"><td><span class="stk"><span class="sid">${s.id}</span>${esc(s.name)}</span></td><td><span class="gr g${hc.grade}">${hc.grade}</span> ${hc.score}</td><td>${(b=>b?`<span class="${b.d5.net>0?'up':b.d5.net<0?'down':''}">${b.verdict} ${(b.d5.net>0?'+':'')+b.d5.net.toLocaleString()}</span>`:'<span class="miss">—</span>')(bkOf(s.id,T))}</td><td>${fp2(s.c[T])}</td><td>${pl?fp2(pl.lo)+'～'+fp2(pl.hi):'—'}</td><td>${vd.chase?fp2(vd.chase):'—'}</td><td>${pl?fp2(pl.stop):'—'}</td>
         <td><input class="field num" type="number" step="any" data-px="${s.id}" value="${px||''}" placeholder="開盤價" aria-label="${esc(s.name)} 今日價格"></td><td><span class="vd ${vd.v}">${vd.t}</span></td><td class="why">${esc(vd.why)}</td><td>${q}</td></tr>`}).join('')
       :`<tr><td colspan="11" style="text-align:center;color:var(--ink3);font-family:var(--sans);padding:18px">沒有股票通過全部步驟。可以換初篩策略、關掉部分淘汰條件，或降低健檢分數門檻。</td></tr>`)+'</tbody>';
   renderCycBox();renderMacro();
@@ -2418,7 +2423,7 @@ function backtest(){
     <div class="stat"><span>最大回檔</span><b class="down">${(mdd*100).toFixed(1)}%</b></div><div class="stat"><span>獲利因子</span><b>${gl>0?(gw/gl).toFixed(2):n?'∞':'—'}</b></div>
     <div class="hint">${D[a]} ~ ${D[b]}。收盤符合條件 → 隔天開盤買進；每天收盤檢查停利、停損、跌破均線、賣出訊號與持有天數。同一檔持有中不重複買進，資金平均分配在持有中的股票。${P.fee?'已扣手續費 0.1425%×2 與證交稅 0.3%。':'未扣交易成本。'}</div>`;
   $('#btTbl').innerHTML=`<thead><tr><th>股票</th><th>訊號日</th><th>進場</th><th>出場</th><th>天數</th><th>報酬</th><th>出場原因</th></tr></thead><tbody>`+
-    (n?trades.slice().sort((x,y)=>y.xi-x.xi||y.ei-x.ei).slice(0,150).map((x,i)=>`<tr class="row" data-bt="${trades.indexOf(x)}" tabindex="0"><td><span class="sid">${x.s.id}</span>${esc(x.s.name)}</td><td>${D[x.sig]}</td><td>${D[x.ei]} @${x.entry.toFixed(2)}</td><td>${D[x.xi]} @${x.exit.toFixed(2)}</td><td>${x.xi-x.ei+1}</td><td class="${cls(x.ret)}">${pct(x.ret)}</td><td style="font-family:var(--sans)">${x.why}</td></tr>`).join('')
+    (n?trades.slice().sort((x,y)=>y.xi-x.xi||y.ei-x.ei).slice(0,150).map((x,i)=>`<tr class="row" data-bt="${trades.indexOf(x)}" tabindex="0"><td><span class="stk"><span class="sid">${x.s.id}</span>${esc(x.s.name)}</span></td><td>${D[x.sig]}</td><td>${D[x.ei]} @${x.entry.toFixed(2)}</td><td>${D[x.xi]} @${x.exit.toFixed(2)}</td><td>${x.xi-x.ei+1}</td><td class="${cls(x.ret)}">${pct(x.ret)}</td><td style="font-family:var(--sans)">${x.why}</td></tr>`).join('')
       :`<tr><td colspan="7" style="text-align:center;color:var(--ink3);font-family:var(--sans);padding:20px">這段期間沒有任何股票符合條件。</td></tr>`)+'</tbody>';
   $('#btOut').hidden=false;msg.textContent=n>150?`共 ${n} 筆，表格顯示最近 150 筆`:'';msg.className='msg';drawEq();
 }

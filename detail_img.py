@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 
 import analysis
 import brief
-from table_img import font
+from table_img import font, tag
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 W, PAD, LBL = 1080, 28, 168  # 圖寬、左右留白、標籤欄寬
@@ -65,7 +65,12 @@ def card(d, y, head, F, act, measure=False, order=None):
     col = C["ok"] if act.startswith("🟢") else C["hold"] if act.startswith("⚪") else C["wait"]
     if not measure:
         d.rectangle([PAD, y, W - PAD, y + 62], fill=C["head"])
-        d.text((PAD + 18, y + 13), head.replace("【", "").replace("】", "  "), font=fh, fill="white")
+        m = re.match(r"【([^】]+)】\s*(.*)", head)
+        if m:  # 代號＋名稱用明體米黃標籤，後面（收盤、漲跌）照舊白字
+            tw0 = tag(d, PAD + 12, y + 9, m.group(1), 29, 44)
+            d.text((PAD + 12 + tw0 + 16, y + 13), m.group(2), font=fh, fill="white")
+        else:
+            d.text((PAD + 18, y + 13), head.replace("【", "").replace("】", "  "), font=fh, fill="white")
     y += 74
     for k in order or ORDER:
         v = F.get(k)
@@ -111,6 +116,10 @@ def table(d, y, rows, measure=False):
         x = PAD
         for (n, w), v in zip(TCOLS, vals):
             v = str(v)
+            if n == "股票":
+                tag(d, x + 4, y + 5, v.replace("⭐", "★"), 22, R - 10, maxw=w - 10)
+                x += w
+                continue
             while d.textlength(v, font=f) > w - 14 and len(v) > 2:
                 v = v[:-2] + "…"
             d.text((x + 8, y + 8), v, font=fb if n == "建議" else f, fill=(C["ok"] if ok else C["hold"] if hold else C["wait"]) if n == "建議" else C["ink"])
