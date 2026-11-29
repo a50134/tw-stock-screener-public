@@ -10,6 +10,15 @@ const R = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const out = process.argv[3] || '條件選股室.docx';
 const FONT = 'Microsoft JhengHei';
 const ACCENT = '0D6C7B';
+// 2026-11-29 使用者要的：股票代號和名稱用不同字型＋背景色區分、不傷眼 → 明體粗字＋米黃底、深咖啡字（跟圖卡、網頁一樣）
+const NAME_FONT = 'PMingLiU';
+const tagRun = (text, size) => new TextRun({ text: ` ${text} `, font: NAME_FONT, size, bold: true, color: '68400F',
+  shading: { type: ShadingType.CLEAR, fill: 'FFF3D6', color: 'auto' } });
+// 標題「【代號 名稱】其他」→ 代號名稱用標籤，其他照舊
+const headRuns = (text, size) => {
+  const m = /^【([^】]+)】\s*(.*)$/.exec(text);
+  return m ? [tagRun(m[1], size), new TextRun({ text: '  ' + m[2], font: FONT, size })] : [new TextRun({ text, font: FONT, size })];
+};
 
 const p = (text, o = {}) => new Paragraph({ spacing: { after: 80 }, ...o, children: [new TextRun({ text, font: FONT, size: o.size || 21, bold: o.bold, color: o.color })] });
 const bullet = (text) => new Paragraph({ numbering: { reference: 'dots', level: 0 }, spacing: { after: 40 }, children: [new TextRun({ text, font: FONT, size: 20 })] });
@@ -28,18 +37,18 @@ function detail(line) {
 
 // 總表：全部股票一列一檔
 const W = [1500, 800, 900, 1500, 900, 900, 2526];  // 合計 9026（A4 扣邊界）
-const cell = (text, i, head) => new TableCell({
+const cell = (text, i, head, tag) => new TableCell({
   width: { size: W[i], type: WidthType.DXA },
   shading: head ? { type: ShadingType.CLEAR, fill: 'DAECEE', color: 'auto' } : undefined,
   margins: { top: 40, bottom: 40, left: 60, right: 60 },
-  children: [new Paragraph({ children: [new TextRun({ text: String(text), font: FONT, size: 17, bold: head })] })],
+  children: [new Paragraph({ children: [tag ? tagRun(String(text), 17) : new TextRun({ text: String(text), font: FONT, size: 17, bold: head })] })],
 });
 const summary = new Table({
   width: { size: W.reduce((a, b) => a + b, 0), type: WidthType.DXA },
   columnWidths: W,
   rows: [
     new TableRow({ tableHeader: true, children: ['股票', '收盤', '建議', '買進區間', '停損', '目標', '入選策略'].map((t, i) => cell(t, i, true)) }),
-    ...R.summary.map((x) => new TableRow({ children: [`${x.id} ${x.name}`, x.close, x.act, x.zone, x.stop, x.t1, x.strat].map((t, i) => cell(t, i)) })),
+    ...R.summary.map((x) => new TableRow({ children: [`${x.id} ${x.name}`, x.close, x.act, x.zone, x.stop, x.t1, x.strat].map((t, i) => cell(t, i, false, i === 0)) })),
   ],
 });
 
@@ -57,7 +66,7 @@ for (const sec of R.sections) {
   if (sec.intro) body.push(p(sec.intro, { color: '4F5E6B' }));
   for (const b of sec.bullets || []) if (b.trim()) body.push(bullet(b.trim()));
   for (const it of sec.items || []) {
-    body.push(h(it.head, HeadingLevel.HEADING_2));
+    body.push(new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 240, after: 120 }, children: headRuns(it.head, 24) }));
     for (const l of it.lines) if (l.trim()) body.push(detail(l.trim()));
   }
 }
