@@ -1,0 +1,39 @@
+name: 補充歷史資料（借券、大盤融資金額、季財報；回測用）
+# 2026-11-29 使用者：「先把資料補齊再回測」。和 hist.yml 共用 hist-data 分支，用同一個 concurrency 排隊，不會互相蓋掉
+on:
+  schedule:
+    - cron: '47 4,10,16,22 * * *'
+  workflow_dispatch:
+concurrency: hist-data
+permissions:
+  contents: write
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      TZ: Asia/Taipei
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests
+      - name: 取出已補的資料
+        run: git fetch -q --depth 1 origin hist-data && git worktree add -q /tmp/h FETCH_HEAD
+      - name: 季財報（FinMind，2013 年起，含已下市）
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: python fin_hist.py /tmp/h/hist 120 || echo "季財報失敗，下次再補"
+      - name: 借券賣出餘額＋大盤融資金額（證交所、櫃買）
+        run: python sbl_hist.py /tmp/h/hist 200 || echo "借券失敗，下次再補"
+      - name: 存回 hist-data 分支
+        working-directory: /tmp/h
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git checkout -q --orphan fresh && git commit -q -m "全市場歷史 $(date +%F)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:hist-data
