@@ -24,6 +24,33 @@ def font(size, bold=False):
     raise RuntimeError("找不到中文字型（GitHub Actions 要先 apt-get install fonts-noto-cjk）")
 
 
+# 2026-11-29 使用者要的：股票代號和名稱用不同字型＋背景色區分，但不要傷眼 → 明體粗字＋米黃圓角底、深咖啡字
+SERIF = ["/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc", "/usr/share/fonts/opentype/noto/NotoSerifCJK-SemiBold.ttc"]
+TAG_BG, TAG_FG = (255, 243, 214), (104, 64, 18)
+
+
+def name_font(size):
+    for f in SERIF:
+        if os.path.exists(f):
+            try:
+                return ImageFont.truetype(f, size)
+            except Exception:
+                pass
+    return font(size, True)
+
+
+def tag(d, x, y, text, size, h, maxw=None, pad=10):
+    """畫股票代號＋名稱的標籤（明體＋米黃圓角底），垂直置中在 y～y+h；回傳寬度"""
+    f = name_font(size)
+    if maxw:
+        while d.textlength(text, font=f) + 2 * pad > maxw and len(text) > 2:
+            text = text[:-2] + "…"
+    w = d.textlength(text, font=f) + 2 * pad
+    d.rounded_rectangle([x, y, x + w, y + h], radius=max(4, h // 4), fill=TAG_BG)
+    d.text((x + pad, y + h / 2), text, font=f, fill=TAG_FG, anchor="lm")
+    return w
+
+
 COLS = [("股票", 360), ("收盤", 120), ("建議", 140), ("買進區間", 220), ("停損", 120), ("目標", 130)]
 W = sum(w for _, w in COLS) + 40
 ROW = 46
@@ -50,6 +77,10 @@ def draw(rows, title, sub, out):
         x = 20
         for (name, w), v in zip(COLS, vals):
             v = str(v)
+            if name == "股票":
+                tag(d, x + 6, y + 6, v, 23, ROW - 12, maxw=w - 12)
+                x += w
+                continue
             while d.textlength(v, font=f) > w - 16 and len(v) > 2:  # 太長就截短
                 v = v[:-2] + "…"
             d.text((x + 10, y + 9), v, font=fb if name == "建議" else f, fill=COLOR["ink"])

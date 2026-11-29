@@ -4,11 +4,12 @@ morning_img.py - 早上開盤檢查畫成圖卡（LINE 群發只發圖，跟晚�
 最多 4 張、每張 6000 像素與 1MB 內（LINE 預覽圖上限），放不下的才註明看 Discord
 """
 import os
+import re
 
 from PIL import Image, ImageDraw
 
 from detail_img import C, PAD, W, MAXH, clean, save, wrap
-from table_img import font
+from table_img import font, tag
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 COL = {"buy": C["ok"], "wait": C["wait"], "no": (190, 50, 50), "none": C["hold"]}
@@ -40,15 +41,20 @@ def line_block(d, y, k, line, measure=False):
     parts = clean(line).lstrip("・").split("｜")
     f, fb = font(24), font(25, True)
     tw = W - 2 * PAD - 32
-    top = wrap(d, parts[0], fb, tw)
+    top = wrap(d, parts[0], fb, tw - 30)  # 留位置給代號名稱標籤的邊框
     rest = wrap(d, "　".join(parts[1:]), f, tw) if len(parts) > 1 else []
     h = len(top) * 36 + len(rest) * 34 + 20
     if not measure:
         d.rectangle([PAD, y, W - PAD, y + h - 6], fill=BG[k])
         d.rectangle([PAD, y, PAD + 6, y + h - 6], fill=COL[k])
         yy = y + 8
-        for r in top:
-            d.text((PAD + 20, yy), r, font=fb, fill=C["ink"])
+        for i, r in enumerate(top):
+            m = re.match(r"(\d{4,6}[A-Z]?\s+[^\s：:]+)[\s：:]*(.*)", r) if i == 0 else None
+            if m:  # 代號＋名稱用明體米黃標籤
+                tw0 = tag(d, PAD + 16, yy - 2, m.group(1), 24, 34, pad=8)
+                d.text((PAD + 16 + tw0 + 10, yy), m.group(2), font=fb, fill=C["ink"])
+            else:
+                d.text((PAD + 20, yy), r, font=fb, fill=C["ink"])
             yy += 36
         for r in rest:
             d.text((PAD + 20, yy), r, font=f, fill=COL[k] if k != "none" else C["sub"])
