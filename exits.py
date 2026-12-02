@@ -2,7 +2,7 @@
 exits.py - 持股賣出提醒：你告訴我買了什麼（sop_config.json 的 orders，done: true），每晚檢查該不該賣、為什麼
 
 每檔持股算出：
-  停損價   買進價 − 2 倍 ATR（最多 −8%）；漲到 +2 ATR 後拉到買進價（保本）；漲 15% 以上改用「最高收盤 − 2.5 ATR」移動停利
+  停損價   買進價 − 2 倍 ATR（最多 −12%，2026-12-02 起）；漲到 +2 ATR 後拉到買進價（保本）；漲 15% 以上改用「最高收盤 − 2.5 ATR」移動停利
   第一目標 買進價 + 3 倍 ATR：到了先賣一半，剩下的用保本／移動停利抱著
   第二目標 一年高點（壓力區）；已經超過就用買進價 + 6 ATR
 每晚檢查（收盤價）：
@@ -95,7 +95,7 @@ def check(s, dates, h, prof=None):
     peak = max(c[t0:t + 1])
     gain, pg = pct(c[t], E), pct(peak, E)
 
-    stop, why_stop = (tick(E - 2 * A0), "買進價 − 2 倍日波動（ATR %s）" % px(A0)) if 2 * A0 < E * 0.08 else (tick(E * 0.92), "買進價 −8%（波動大，最多賠 8%）")
+    stop, why_stop = (tick(E - 2 * A0), "買進價 − 2 倍日波動（ATR %s）" % px(A0)) if 2 * A0 < E * 0.12 else (tick(E * 0.88), "買進價 −12%（波動大，最多賠 12%）")
     if peak >= E + 2 * A0 and E > stop:
         stop, why_stop = tick(E), "曾漲到 %s（%s），停損拉到買進價保本" % (px(peak), fmt(pg))
     if pg >= 15 and peak - 2.5 * A > stop:

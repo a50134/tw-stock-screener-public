@@ -225,10 +225,12 @@ def main():
                 n = analysis.guard_breakout(P, weak, dj)  # 只因跌破季線偏弱時，權值股（市值前 50）照常推薦
                 nc = analysis.guard_cycle(P, dj)  # 循環股在平均高點附近
                 nd, r5 = (0, analysis.drop5(dj)) if "guard_drop" in PAUSED else analysis.guard_drop(P, dj)  # 大盤急跌中（0050 5 天跌 3% 以上）：全部等止穩（暫停中）
-                if n or nc or nd:
+                nm = analysis.guard_ma20(P, dj)  # 0050 在月線下：全部等站回月線（2026-12-02 使用者同意）
+                ne = analysis.apply_exit(P)  # 停損 −12%、目標 +20%（2026-12-02 使用者同意）
+                if n or nc or nd or nm or ne:
                     json.dump(P, open(pp, "w", encoding="utf-8"), ensure_ascii=False)
-                log("大盤：%s；追強勢（量價突破／穩健動能）改先觀望 %d 檔（權值股照常）；循環股在高檔改先觀望 %d 檔；0050 5 天 %s，急跌改先觀望 %d 檔" % (
-                    weak or "不弱", n, nc, "%+.1f%%" % (r5 * 100) if r5 is not None else "—", nd))
+                log("大盤：%s；追強勢（量價突破／穩健動能）改先觀望 %d 檔（權值股照常）；循環股在高檔改先觀望 %d 檔；0050 5 天 %s，急跌改先觀望 %d 檔；0050 在月線下改先觀望 %d 檔；停損／目標改 −12%%／+20%% %d 檔" % (
+                    weak or "不弱", n, nc, "%+.1f%%" % (r5 * 100) if r5 is not None else "—", nd, nm, ne))
         except Exception as e:
             log("大盤偏弱檢查失敗，略過：", e)
         PRIV = "report_line_private.txt"  # 只給自己（發 Discord，不佔 LINE 額度）：持股、買賣紀錄；群發的 report_line.txt 不放持股

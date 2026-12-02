@@ -419,7 +419,47 @@ def guard_cycle(plan, data):
     return n
 
 
-STOP = 0.08  # 停損一律買價 −8%（使用者 2026-11-12 決定；回測：平均報酬跟原本 ATR 停損一樣，最差一筆 −22% → −16%）
+STOP = 0.12  # 停損一律買價 −12%（2026-12-02 使用者同意，原本 −8%）
+TARGET = 0.20  # 第一目標一律買價 +20%（2026-12-02 使用者同意）
+# 回測（research/improve_bt.py，2014～2026 全市場 2,590 檔、含 234 檔已下市）：停損 8%＋目標 15% → 停損 12%＋目標 20%，
+# 營收創新高訊號勝率、平均報酬都變好；停損太緊（5%）勝率只剩 37～41%，常被洗出場
+
+
+def apply_exit(plan):
+    """把每檔的停損、第一目標改成買進區間中間價 −12%／+20%（網頁算的是舊規則，這裡統一）。回傳改了幾檔"""
+    import exits
+    n = 0
+    for r in plan.get("rows", []):
+        if r.get("lo") and r.get("hi"):
+            mid = (r["lo"] + r["hi"]) / 2
+            r["stop"], r["t1"] = exits.tick(mid * (1 - STOP)), exits.tick(mid * (1 + TARGET))
+            n += 1
+    return n
+
+
+def below_ma20(data):
+    """0050 收盤是否在月線（20 日均線）下；回傳 (是否在下面, 收盤, 月線)，沒資料回傳 (False, None, None)"""
+    s = next((x for x in (data or {}).get("stocks", []) if x["id"] == "0050"), None)
+    c = [x for x in (s or {}).get("c") or [] if x]
+    if len(c) < 20:
+        return False, None, None
+    m = sum(c[-20:]) / 20
+    return c[-1] < m, c[-1], m
+
+
+def guard_ma20(plan, data):
+    """大盤（0050）在月線下：今晚名單（ETF 除外）全部改成先觀望，等站回月線再買（2026-12-02 使用者同意）。回傳改了幾檔
+    回測（research/improve_bt.py，10 年全市場含下市）：營收創新高訊號只在 0050 月線上才買，勝率、平均報酬比不濾高 1～2 個百分點"""
+    low, c, m = below_ma20(data)
+    if not low:
+        return 0
+    why = "大盤（0050 收 %s）在月線 %s 下，這時買勝率較低，等 0050 站回月線再買" % (px(c), px(m))
+    n = 0
+    for x in plan.get("rows", []):
+        if x.get("state") != "hold" and not str(x.get("id", "")).startswith("00"):
+            x["state"], x["hold_why"] = "hold", why
+            n += 1
+    return n
 
 
 def advise(s, t, row=None):
@@ -431,7 +471,7 @@ def advise(s, t, row=None):
         warn = "；⚠️ 原料新聞：%s，價位可能要調整" % "／".join(z["news"]) if z["news"] else ""
         if z["zone"] == "low":
             stop = tk(min(z["lo"], z["c"]) * (1 - STOP))
-            return "🟢 循環股低檔可買：接近近 %d 年平均低點 %s，下個交易日起分批掛 %s 以下買；目標平均高點 %s（%s）；跌破 %s 停損（買價 −8%%）%s" % (
+            return "🟢 循環股低檔可買：接近近 %d 年平均低點 %s，下個交易日起分批掛 %s 以下買；目標平均高點 %s（%s）；跌破 %s 停損（買價 −12%%）%s" % (
                 z["n"], px(z["lo"]), px(tk(max(z["lo"] * 1.1, min(z["c"], z["lo"] * 1.1)))), px(z["hi"]), fmt(pct(z["hi"], z["c"])), px(stop), warn)
         if z["zone"] == "high":
             return "🔴 循環股高檔：已到近 %d 年平均高點 %s 附近，不要買；有持股分批賣出%s" % (z["n"], px(z["hi"]), warn)
