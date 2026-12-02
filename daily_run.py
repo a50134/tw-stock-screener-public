@@ -286,6 +286,14 @@ def main():
                 log("模擬交易復盤已加入報告（只給自己）")
         except Exception as e:
             log("模擬交易復盤失敗，略過：", e)
+        try:  # 推薦準確度：每晚「可買」的每一檔自動模擬下單，算勝率、平均報酬（2026-12-02 使用者要的；只給自己，存私人專案 auto_sim.json）
+            import autosim
+            na, atext = autosim.nightly(ld("sop_plan.json", {}), ld("data.json"))
+            if atext:
+                add(["report_discord.txt", PRIV], atext)
+                log("推薦準確度已加入報告（只給自己），今晚新增 %d 筆" % na)
+        except Exception as e:
+            log("推薦準確度失敗，略過：", e)
         try:  # 美股：持股、跌深配息候選、依預算買幾股（只給自己；Yahoo Finance，不佔 FinMind 額度）
             if cfg.get("us"):
                 import us
