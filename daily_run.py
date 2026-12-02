@@ -244,6 +244,14 @@ def main():
                     f.write((text + ("\n\n━━━━━━━━━━\n\n" + old if old else "")) if front else ((old + "\n\n━━━━━━━━━━\n\n" if old else "") + text))
 
         ld = lambda n, d=None: json.load(open(os.path.join(DIR, n), encoding="utf-8")) if os.path.exists(os.path.join(DIR, n)) else d
+        try:  # 選舉日前後 10 天提醒（2026-12-02 使用者同意）
+            import election
+            etext = election.note()
+            if etext:
+                add(["report_discord.txt"], etext)
+                log("選舉提醒已加入報告")
+        except Exception as e:
+            log("選舉提醒失敗，略過：", e)
         try:  # 重點個股解析：業務、上下游、為何可能上漲、循環股與否、目標價（接在名單後面）
             import analysis
             data, plan, prof = ld("data.json"), ld("sop_plan.json", {}), ld("stock_profiles.json", {})
