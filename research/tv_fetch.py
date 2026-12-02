@@ -24,8 +24,8 @@ HAS_CK = bool(CK and os.path.exists(CK) and os.path.getsize(CK) > 100)
 def _logged_in(path):
     """登入資料裡有沒有真正登入用的 cookie（LOGIN_INFO 或 SID）；不完整的登入資料反而容易被當機器人"""
     try:
-        names = {r.split("\t")[5] for r in open(path, encoding="utf-8", errors="ignore").read().splitlines()
-                 if r.strip() and not r.startswith("#") and len(r.split("\t")) >= 7 and "youtube.com" in r.split("\t")[0]}
+        rows = [r[len("#HttpOnly_"):] if r.startswith("#HttpOnly_") else r for r in open(path, encoding="utf-8", errors="ignore").read().splitlines()]
+        names = {r.split("\t")[5] for r in rows if r.strip() and not r.startswith("#") and len(r.split("\t")) >= 7 and "youtube.com" in r.split("\t")[0]}
     except OSError:
         return False
     return "LOGIN_INFO" in names  # youtube.com 的 LOGIN_INFO 才是真的登入
@@ -49,7 +49,8 @@ SHOWS = [
 def cookie_check(path):
     """只看格式與 cookie 名稱（不印出內容），用來判斷登入資料有沒有貼對"""
     lines = open(path, encoding="utf-8", errors="ignore").read().splitlines()
-    rows = [x.split("\t") for x in lines if x.strip() and not x.startswith("#")]
+    rows = [(x[len("#HttpOnly_"):] if x.startswith("#HttpOnly_") else x).split("\t") for x in lines
+            if x.strip() and (x.startswith("#HttpOnly_") or not x.startswith("#"))]  # HttpOnly 的 cookie 前面會加 #HttpOnly_
     ok = [r for r in rows if len(r) >= 7]
     yt = [r for r in ok if "youtube.com" in r[0]]
     names = {r[5] for r in yt}
