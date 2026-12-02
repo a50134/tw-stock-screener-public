@@ -25,10 +25,10 @@ def _logged_in(path):
     """登入資料裡有沒有真正登入用的 cookie（LOGIN_INFO 或 SID）；不完整的登入資料反而容易被當機器人"""
     try:
         names = {r.split("\t")[5] for r in open(path, encoding="utf-8", errors="ignore").read().splitlines()
-                 if r.strip() and not r.startswith("#") and len(r.split("\t")) >= 7}
+                 if r.strip() and not r.startswith("#") and len(r.split("\t")) >= 7 and "youtube.com" in r.split("\t")[0]}
     except OSError:
         return False
-    return "LOGIN_INFO" in names or "SID" in names
+    return "LOGIN_INFO" in names  # youtube.com 的 LOGIN_INFO 才是真的登入
 
 
 # 2026-12-02 使用者：「每次都要一直登入太麻煩」→ 先試不登入：用 bgutil PO Token 外掛（工作流程開一個本機服務）通過機器人檢查；

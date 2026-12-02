@@ -41,6 +41,7 @@ jobs:
           git fetch -q --depth 1 origin tv-notes && git worktree add -q /tmp/notes FETCH_HEAD || { mkdir -p /tmp/notes; cd /tmp/notes; git init -q; git checkout -q -b tv-notes; }
       - env:
           YT_COOKIES_FILE: /tmp/yt_cookies.txt
+          YT_NO_COOKIES: '1'   # 2026-12-02 先試不登入（PO Token）；要用回登入資料把這行刪掉
         run: python research/tv_fetch.py /tmp/notes/tv "${{ inputs.days || '3' }}"
       - name: 存回 tv-notes 分支
         working-directory: /tmp/notes
