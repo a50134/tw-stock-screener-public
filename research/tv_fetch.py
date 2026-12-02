@@ -19,7 +19,22 @@ DAYS = int(sys.argv[2]) if len(sys.argv) > 2 else 3
 # YouTube 登入資料（cookies.txt，存在 GitHub Secrets 的 YT_COOKIES）：有的話用備用帳號身分看影片，才抓得到字幕
 CK = os.environ.get("YT_COOKIES_FILE") or ""
 HAS_CK = bool(CK and os.path.exists(CK) and os.path.getsize(CK) > 100)
-YT = ["yt-dlp", "--sleep-requests", "3", "--sleep-subtitles", "5"] + (["--cookies", CK] if HAS_CK else [])
+
+
+def _logged_in(path):
+    """登入資料裡有沒有真正登入用的 cookie（LOGIN_INFO 或 SID）；不完整的登入資料反而容易被當機器人"""
+    try:
+        names = {r.split("\t")[5] for r in open(path, encoding="utf-8", errors="ignore").read().splitlines()
+                 if r.strip() and not r.startswith("#") and len(r.split("\t")) >= 7}
+    except OSError:
+        return False
+    return "LOGIN_INFO" in names or "SID" in names
+
+
+# 2026-12-02 使用者：「每次都要一直登入太麻煩」→ 先試不登入：用 bgutil PO Token 外掛（工作流程開一個本機服務）通過機器人檢查；
+# 登入資料不完整（沒有 LOGIN_INFO／SID）就不用它
+USE_CK = HAS_CK and _logged_in(CK) and os.environ.get("YT_NO_COOKIES") != "1"
+YT = ["yt-dlp", "--sleep-requests", "3", "--sleep-subtitles", "5"] + (["--cookies", CK] if USE_CK else [])
 # 追蹤的節目：（名稱、YouTube 搜尋字、標題一定要有的字）；搜尋結果依上傳日期排序，只留 20 分鐘以上的完整集數
 SHOWS = [
     ("錢線百分百", "錢線百分百 完整版", "錢線百分百"),
@@ -162,7 +177,7 @@ def main():
     if not items:
         print("沒有搜尋到任何節目（YouTube 搜尋頁可能暫時失敗），只做清除")
         return
-    print("登入資料：", "有" if HAS_CK else "沒有（只能抓標題）")
+    print("登入資料：", ("有，使用中" if USE_CK else "有，但不完整或設定不用，改用不登入＋PO Token") if HAS_CK else "沒有，用不登入＋PO Token")
     if HAS_CK:
         print("登入資料檢查：", cookie_check(CK))
     blocked, asr_n, streak = 0, 0, 0
@@ -214,7 +229,7 @@ def main():
         print("存好：", rec["date"], rec["title"][:50], "字幕 %d 字" % len(rec["subs"]))
         n += 1
     print("新增 %d 集；被 YouTube 擋 %d 次；語音辨識 %d 集" % (n, blocked, asr_n))
-    if blocked and HAS_CK:
+    if blocked and USE_CK:
         print("⚠️ 有登入資料還是被擋：登入資料可能過期了，請重新匯出 cookies 存到 YT_COOKIES")
 
 

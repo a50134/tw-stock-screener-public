@@ -18,12 +18,17 @@ jobs:
     timeout-minutes: 180
     env:
       TZ: Asia/Taipei
+    services:   # 2026-12-02：不登入也能通過 YouTube 機器人檢查（PO Token 產生服務，yt-dlp 外掛自動連 127.0.0.1:4416）
+      bgutil:
+        image: brainicism/bgutil-ytdlp-pot-provider
+        ports:
+          - 4416:4416
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -q -U "yt-dlp[default]" faster-whisper opencc-python-reimplemented   # 沒字幕的節目用語音辨識
+      - run: pip install -q -U "yt-dlp[default]" bgutil-ytdlp-pot-provider faster-whisper opencc-python-reimplemented   # 沒字幕的節目用語音辨識；bgutil＝不登入的 PO Token 外掛
       - uses: denoland/setup-deno@v2   # yt-dlp 看 YouTube 需要 JavaScript 執行環境
         with:
           deno-version: v2.x
