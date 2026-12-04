@@ -236,10 +236,10 @@ def main():
                 except Exception as e:
                     log("策略自動暫停失敗，略過：", e)
                 nl = analysis.limit_ok(P, dj)  # 「可買」只留前 8 檔（2026-12-04 使用者同意）
-                ne = analysis.apply_exit(P)  # 停損 −12%、目標 +20%（2026-12-02 使用者同意）
+                ne = analysis.apply_exit(P)  # 停損 −12%、漲 10% 先賣一半（2026-12-04 使用者同意）
                 if n or nc or nd or nm or ne or npz or nl:
                     json.dump(P, open(pp, "w", encoding="utf-8"), ensure_ascii=False)
-                log("大盤：%s；追強勢（量價突破／穩健動能）改先觀望 %d 檔（權值股照常）；循環股在高檔改先觀望 %d 檔；0050 5 天 %s，急跌改先觀望 %d 檔；0050 在月線下改先觀望 %d 檔；停損／目標改 −12%%／+20%% %d 檔；自動暫停策略改觀望 %d 檔；可買只留前 8 檔、其餘改觀望 %d 檔" % (
+                log("大盤：%s；追強勢（量價突破／穩健動能）改先觀望 %d 檔（權值股照常）；循環股在高檔改先觀望 %d 檔；0050 5 天 %s，急跌改先觀望 %d 檔；0050 在月線下改先觀望 %d 檔；停損 −12%%、漲 10%% 先賣一半 改 %d 檔；自動暫停策略改觀望 %d 檔；可買只留前 8 檔、其餘改觀望 %d 檔" % (
                     weak or "不弱", n, nc, "%+.1f%%" % (r5 * 100) if r5 is not None else "—", nd, nm, ne, npz, nl))
         except Exception as e:
             log("大盤偏弱檢查失敗，略過：", e)
