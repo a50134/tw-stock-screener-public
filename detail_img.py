@@ -91,7 +91,7 @@ def card(d, y, head, F, act, measure=False, order=None):
     return y + 24 - h0
 
 
-TCOLS = [("股票", 330), ("收盤", 120), ("建議", 120), ("買進區間", 220), ("停損", 110), ("目標", 124)]
+TCOLS = [("股票", 330), ("收盤", 120), ("建議", 120), ("買進區間", 220), ("停損", 110), ("賣一半", 124)]
 
 
 def table(d, y, rows, measure=False):

@@ -47,7 +47,7 @@ const summary = new Table({
   width: { size: W.reduce((a, b) => a + b, 0), type: WidthType.DXA },
   columnWidths: W,
   rows: [
-    new TableRow({ tableHeader: true, children: ['股票', '收盤', '建議', '買進區間', '停損', '目標', '入選策略'].map((t, i) => cell(t, i, true)) }),
+    new TableRow({ tableHeader: true, children: ['股票', '收盤', '建議', '買進區間', '停損', '賣一半', '入選策略'].map((t, i) => cell(t, i, true)) }),
     ...R.summary.map((x) => new TableRow({ children: [`${x.id} ${x.name}`, x.close, x.act, x.zone, x.stop, x.t1, x.strat].map((t, i) => cell(t, i, false, i === 0)) })),
   ],
 });
