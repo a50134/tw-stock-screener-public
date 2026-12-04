@@ -91,6 +91,23 @@ def evaluate(store, data):
     return out
 
 
+def paused_strategies(store, data, window=30, min_n=15, win_max=0.30):
+    """自動暫停名單：每個策略最近 window 筆已結束的模擬，至少 min_n 筆、勝率低於 win_max 就暫停（2026-12-04 使用者同意）。回傳 {策略: (筆數, 勝率)}"""
+    res = [r for r in evaluate(store, data) if r["status"] == "closed"]
+    res.sort(key=lambda r: r.get("out") or "")
+    by = {}
+    for r in res:
+        x = ret(r)
+        for s in r["rec"].get("strat") or []:
+            by.setdefault(s, []).append(x)
+    out = {}
+    for s, v in by.items():
+        v = v[-window:]
+        if len(v) >= min_n and sum(1 for x in v if x > 0) / len(v) < win_max:
+            out[s] = (len(v), sum(1 for x in v if x > 0) / len(v))
+    return out
+
+
 def pct(x):
     return "%+.1f%%" % (x * 100)
 
