@@ -376,6 +376,59 @@ def guard_breakout(plan, weak, data=None):
 DROP5 = -0.03  # 0050 近 5 天跌幅門檻
 
 
+def growth_score(s):
+    """成長分數 0～2（12 年全市場回測有效的兩個條件，research/boll_combo_bt.py）：
+    ①最新月營收創 12 個月新高且年增 20% 以上；②最新一季 EPS 為正、比去年同季多 20% 以上"""
+    sc = 0
+    rv = {x["m"]: x["v"] for x in (s.get("rev") or []) if x.get("v")}
+    ks = sorted(rv)
+    if len(ks) >= 12:
+        m = ks[-1]
+        ly = rv.get("%d-%s" % (int(m[:4]) - 1, m[5:]))
+        if rv[m] >= max(rv[k] for k in ks[-12:-1]) and ly and ly > 0 and rv[m] / ly - 1 >= 0.2:
+            sc += 1
+    q = {x["q"]: x.get("eps") for x in (s.get("q") or []) if x.get("eps") is not None}
+    if q:
+        k = sorted(q)[-1]
+        e, ly = q[k], q.get("%d%s" % (int(k[:4]) - 1, k[4:]))
+        if e is not None and ly is not None and e > 0 and ly > 0 and e >= ly * 1.2:
+            sc += 1
+    return sc
+
+
+TOP_OK = 8  # 今晚「可買」最多幾檔（2026-12-04 使用者同意：名單少而精）
+
+
+def limit_ok(plan, data, n=None):
+    """「可買」只留前 n 檔：成長分數高的優先，再看多策略共振、健檢分數；其餘改先觀望。回傳改了幾檔
+    2026-12-04 模擬（33 天名單 151 筆）：只用健檢分數、共振排名，前 8 名跟其他的勝率差不多（25% vs 28%），分數沒有預測力，
+    所以改用 12 年回測有效的營收／EPS 成長排序"""
+    n = n or TOP_OK
+    by = {x["id"]: x for x in (data or {}).get("stocks", [])}
+    ok = [r for r in plan.get("rows", []) if r.get("state") == "ok" and not str(r.get("id", "")).startswith("00")]
+    for r in ok:
+        r["growth"] = growth_score(by[r["id"]]) if r.get("id") in by else 0
+    ok.sort(key=lambda r: (-r["growth"], -((r or {}).get("star") or 0), -((r or {}).get("score") or 0)))
+    k = 0
+    for r in ok[n:]:
+        r["state"], r["hold_why"] = "hold", "今晚「可買」只留 %d 檔（營收／獲利成長、多策略共振、健檢分數最高的），這檔排在後面，等拉回或下次再看" % n
+        k += 1
+    return k
+
+
+def guard_autopause(plan, paused):
+    """自動暫停：模擬成績太差的策略（autosim.paused_strategies），只因這些策略入選的股票改先觀望。回傳改了幾檔"""
+    if not paused:
+        return 0
+    k = 0
+    for r in plan.get("rows", []):
+        st = r.get("strategies") or []
+        if st and r.get("state") == "ok" and all(x in paused for x in st):
+            r["state"], r["hold_why"] = "hold", "策略「%s」最近模擬成績太差（勝率低於 30%%），自動暫停" % "、".join(st)
+            k += 1
+    return k
+
+
 def drop5(data):
     """0050 近 5 個交易日漲跌幅（data.json）；沒有資料回傳 None"""
     s = next((x for x in (data or {}).get("stocks", []) if x["id"] == "0050"), None)
