@@ -473,7 +473,8 @@ def guard_cycle(plan, data):
 
 
 STOP = 0.12  # 停損一律買價 −12%（2026-12-02 使用者同意，原本 −8%）
-TARGET = 0.20  # 第一目標一律買價 +20%（2026-12-02 使用者同意）
+TARGET = 0.10  # 漲到買價 +10% 先賣一半（2026-12-04 使用者同意，原本是 +20% 全賣）；剩下的停損拉到成本、從最高點回落 10% 賣出、最多抱 40 天
+TRAIL = 0.10
 # 回測（research/improve_bt.py，2014～2026 全市場 2,590 檔、含 234 檔已下市）：停損 8%＋目標 15% → 停損 12%＋目標 20%，
 # 營收創新高訊號勝率、平均報酬都變好；停損太緊（5%）勝率只剩 37～41%，常被洗出場
 
@@ -536,7 +537,7 @@ def advise(s, t, row=None):
             px(z["lo"]), px(tk(z["lo"] * 1.1)), px(z["hi"]), warn)
     if row and row.get("lo") and row.get("stop"):
         z = "%s～%s" % (px(row["lo"]), px(row["hi"]))
-        tg = "，目標 %s" % px(row["t1"]) if row.get("t1") else ""
+        tg = "，漲到 %s（+10%%）先賣一半、剩下停損拉到成本、從最高點回落 10%% 再賣" % px(row["t1"]) if row.get("t1") else ""
         if row.get("state") == "hold":
             return "⚪ 先觀望：%s，追突破、追強勢股這時容易追高被套；等大盤轉強再考慮（參考 %s，跌破 %s 停損）" % (row.get("hold_why") or "大盤偏弱", z, px(row["stop"]))
         if row.get("state") == "ok":

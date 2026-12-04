@@ -108,7 +108,7 @@ def send_morning(imgs):
 
 def when_price(k, r, px, why):
     """直接寫出什麼時候買、掛多少（2026-11-13 使用者要求）"""
-    tg = "｜目標 %s" % fmt(r["t1"]) if r.get("t1") else ""
+    tg = "｜漲到 %s 先賣一半" % fmt(r["t1"]) if r.get("t1") else ""
     if k == "buy":
         return "✅ 可買：現在到 13:30 收盤前，掛 %s～%s 分批買｜停損 %s%s" % (fmt(r["lo"]), fmt(min(px, r["hi"])), fmt(r["stop"]), tg)
     if k == "wait" and px > r["chase"]:
