@@ -396,6 +396,22 @@ def growth_score(s):
     return sc
 
 
+def vol60(s):
+    """近 60 天日報酬標準差；資料不足回傳 None"""
+    c = [x for x in (s.get("c") or []) if x]
+    if len(c) < 61:
+        return None
+    r = [c[i] / c[i - 1] - 1 for i in range(len(c) - 60, len(c))]
+    m = sum(r) / 60
+    return (sum((x - m) ** 2 for x in r) / 60) ** 0.5
+
+
+def lowvol_cut(data, pct=0.4):
+    """全部個股（不含 ETF）近 60 天波動由小到大前 40% 的門檻"""
+    v = sorted(x for x in (vol60(s) for s in (data or {}).get("stocks", []) if not str(s.get("id", "")).startswith("00")) if x)
+    return v[int(len(v) * pct)] if len(v) >= 50 else None
+
+
 TOP_OK = 8  # 今晚「可買」最多幾檔（2026-12-04 使用者同意：名單少而精）
 
 
@@ -406,12 +422,17 @@ def limit_ok(plan, data, n=None):
     n = n or TOP_OK
     by = {x["id"]: x for x in (data or {}).get("stocks", [])}
     ok = [r for r in plan.get("rows", []) if r.get("state") == "ok" and not str(r.get("id", "")).startswith("00")]
+    cut = lowvol_cut(data)
     for r in ok:
         r["growth"] = growth_score(by[r["id"]]) if r.get("id") in by else 0
-    ok.sort(key=lambda r: (-r["growth"], -((r or {}).get("star") or 0), -((r or {}).get("score") or 0)))
+        v = vol60(by[r["id"]]) if r.get("id") in by else None
+        r["lowvol"] = 1 if (cut and v and v <= cut) else 0
+    # 2026-12-05 使用者同意：成長分數相同時，股價近 60 天較穩（波動最低前 40%）的排前面
+    # （research/multifactor_bt.py：營收＋EPS 再加低波動 61%／+2.1%，原本 60%／+1.6%）
+    ok.sort(key=lambda r: (-r["growth"], -r["lowvol"], -((r or {}).get("star") or 0), -((r or {}).get("score") or 0)))
     k = 0
     for r in ok[n:]:
-        r["state"], r["hold_why"] = "hold", "今晚「可買」只留 %d 檔（營收／獲利成長、多策略共振、健檢分數最高的），這檔排在後面，等拉回或下次再看" % n
+        r["state"], r["hold_why"] = "hold", "今晚「可買」只留 %d 檔（營收／獲利成長、股價較穩、多策略共振、健檢分數最高的），這檔排在後面，等拉回或下次再看" % n
         k += 1
     return k
 
