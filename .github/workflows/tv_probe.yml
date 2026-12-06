@@ -1,0 +1,50 @@
+name: 查 YouTube 頻道的節目與觀看次數（一次性）
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: '頻道網址'
+        default: 'https://www.youtube.com/@gmoneytv'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      bgutil:
+        image: brainicism/bgutil-ytdlp-pot-provider
+        ports:
+          - 4416:4416
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q -U "yt-dlp[default]" bgutil-ytdlp-pot-provider
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: 列出播放清單與最近影片觀看次數
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          printf '%s\n' "$YT_COOKIES" > /tmp/ck.txt
+          CK=""; [ -s /tmp/ck.txt ] && CK="--cookies /tmp/ck.txt"
+          echo "=== 播放清單 ==="
+          yt-dlp $CK --flat-playlist -J "${{ inputs.channel }}/playlists" 2>&1 | python3 -c "
+          import sys,json
+          t=sys.stdin.read(); i=t.find('{')
+          try:
+              d=json.loads(t[i:])
+              print('頻道：',d.get('channel') or d.get('title'),'訂閱：',d.get('channel_follower_count'))
+              for e in d.get('entries',[]): print('・',e.get('title'),'｜',e.get('url'),'｜影片數',e.get('playlist_count'))
+          except Exception as x: print('失敗',x,t[:500])"
+          echo "=== 最近 60 支影片（標題／觀看／長度／日期）依觀看排序 ==="
+          yt-dlp $CK --flat-playlist --playlist-end 60 -J "${{ inputs.channel }}/videos" 2>&1 | python3 -c "
+          import sys,json
+          t=sys.stdin.read(); i=t.find('{')
+          try:
+              d=json.loads(t[i:])
+              es=sorted(d.get('entries',[]),key=lambda e:-(e.get('view_count') or 0))
+              for e in es[:30]: print(e.get('view_count'),'｜',(e.get('duration') or 0)//60,'分｜',e.get('title'))
+          except Exception as x: print('失敗',x,t[:500])"
