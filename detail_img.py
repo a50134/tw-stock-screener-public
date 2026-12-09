@@ -196,7 +196,18 @@ def build(plan, data, profiles, n_img=4, top_ok=8, top_wait=5, notes=None):
         return head, F, (s, t, r)
 
     tmp = ImageDraw.Draw(Image.new("RGB", (W, 10)))
-    blocks = [(table(tmp, 0, table_rows, True), lambda d, y: table(d, y, table_rows))]
+    blocks = []
+    m0 = by.get("0050")
+    if m0 and len([v for v in (m0.get("c") or [])[: t + 1] if v]) >= 60:  # 最上面：大盤（0050）走勢圖
+        note = chart_img.market_note(m0, t)
+        mh = 56 + chart_img.MKT_H + 20
+
+        def mkt(d, y, m0=m0, note=note):
+            d.text((PAD, y), "大盤走勢（以 0050 代表）", font=font(27, True), fill=C["head"])
+            d.text((PAD, y + 34), note, font=font(22), fill=C["sub"])
+            chart_img.draw_market(d, PAD, y + 66, W - 2 * PAD, chart_img.MKT_H, m0, t)
+        blocks.append((mh + 20, mkt))
+    blocks.append((table(tmp, 0, table_rows, True), lambda d, y: table(d, y, table_rows)))
     if notes:
         blocks.append((notes_block(tmp, 0, notes, True), lambda d, y: notes_block(d, y, notes)))
     for kind, rows in (("full", full), ("mini", mini)):

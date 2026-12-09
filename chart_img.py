@@ -72,3 +72,61 @@ def draw(d, x, y, w, h, s, t, r):
     d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], fill=LINE)
     d.text((L, B + 3), "黑＝收盤　橘＝月線　淡綠帶＝買進區間（近 60 個交易日）", font=font(17), fill=SUB)
     return True
+
+
+MKT_H = 230
+
+
+def _ma(c, i, n):
+    w = [x for x in c[max(0, i - n + 1): i + 1] if x]
+    return sum(w) / len(w) if len(w) >= n else None
+
+
+def draw_market(d, x, y, w, h, s, t, days=120):
+    """大盤（0050）近 120 個交易日：黑＝收盤、橘＝月線（20 日）、藍＝季線（60 日）；沒資料就不畫並回傳 False"""
+    c = [v for v in (s.get("c") or [])[: t + 1]]
+    n = min(days, len(c))
+    if n < 30:
+        return False
+    base = len(c) - n
+    cl = c[base:]
+    m20 = [_ma(c, base + i, 20) for i in range(n)]
+    m60 = [_ma(c, base + i, 60) for i in range(n)]
+    vals = [v for v in cl + m20 + m60 if v]
+    lo, hi = min(vals), max(vals)
+    pad = (hi - lo) * 0.08 or 1
+    lo, hi = lo - pad, hi + pad
+    L, R, T, B = x + 70, x + w - 14, y + 10, y + h - 26
+
+    def py(v):
+        return B - (v - lo) / (hi - lo) * (B - T)
+
+    def px(i):
+        return L + i * (R - L) / max(1, n - 1)
+
+    d.rectangle([x, y, x + w, y + h], fill=BG)
+    f = font(18)
+    for k in range(4):
+        v = lo + (hi - lo) * k / 3
+        d.line([L, py(v), R, py(v)], fill=GRID, width=1)
+        d.text((x + 8, py(v) - 10), "%.1f" % v, font=f, fill=SUB)
+    for series_, col, wd in ((m60, (40, 100, 200), 2), (m20, MA, 2), (cl, LINE, 3)):
+        pts = [(px(i), py(v)) for i, v in enumerate(series_) if v]
+        if len(pts) > 1:
+            d.line(pts, fill=col, width=wd)
+    lx, ly = [(px(i), py(v)) for i, v in enumerate(cl) if v][-1]
+    d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], fill=LINE)
+    d.text((L, B + 4), "黑＝收盤　橘＝月線　藍＝季線（近 %d 個交易日）" % n, font=font(17), fill=SUB)
+    return True
+
+
+def market_note(s, t):
+    """一句白話：0050 在月線、季線的上或下"""
+    c = [v for v in (s.get("c") or [])[: t + 1]]
+    if len(c) < 60:
+        return ""
+    m20, m60 = _ma(c, len(c) - 1, 20), _ma(c, len(c) - 1, 60)
+    p = c[-1]
+    a = "站上" if p >= m20 else "跌破"
+    b = "站上" if p >= m60 else "跌破"
+    return "0050 收 %.1f：%s月線 %.1f、%s季線 %.1f" % (p, a, m20, b, m60)
