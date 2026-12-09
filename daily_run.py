@@ -271,6 +271,7 @@ def main():
             log("重點個股解析已加入報告")
         except Exception as e:
             log("重點個股解析失敗，略過：", e)
+        hold_imgs = []
         try:  # 持股賣出提醒：已實際買進的股票該不該賣、為什麼（放在最前面）；sell_plan.json 給隔天開盤檢查用
             import exits
             xtext, xplan = exits.build(ld("data.json"), cfg, ld("stock_profiles.json", {}))
@@ -279,6 +280,13 @@ def main():
             if xtext:
                 add(["report_discord.txt", PRIV], xtext, front=True)
                 log("持股賣出提醒已加入報告（只給自己）")
+            try:  # 持股走勢圖：只附在發給自己的 Discord 訊息，不進 LINE
+                import hold_img
+                hold_imgs = hold_img.build(xplan, ld("data.json"))
+                if hold_imgs:
+                    log("持股走勢圖 %d 張（只給自己）" % len(hold_imgs))
+            except Exception as e:
+                log("持股走勢圖失敗，略過：", e)
         except Exception as e:
             log("持股賣出提醒失敗，略過：", e)
         try:  # 持股相關新聞（公司＋原料，例如華新看銅、鎳、不銹鋼）整理，附利多／利空（只給自己）
@@ -569,7 +577,7 @@ def main():
         if size("report_line.txt"):
             run([py, "send_report.py", "report_line.txt", "--line-only", "--images-only"] + (["--extra", "line_extra.json"] if ex_pub else []), timeout=120)  # 群發給所有好友
         if size("report_line_private.txt"):
-            run([py, "send_report.py", "report_line_private.txt", "--discord-only"], timeout=120)  # 持股與買賣只給自己：發 Discord，不佔 LINE 額度（你的完整版 Word 已在 Discord 附檔）
+            run([py, "send_report.py", "report_line_private.txt", "--discord-only"] + [x for hi in hold_imgs for x in ("--attach", hi)], timeout=120)  # 持股與買賣只給自己：發 Discord，不佔 LINE 額度（你的完整版 Word 已在 Discord 附檔）
         mark_sent("daily", rday)
         log("完成")
     except Exception as e:
