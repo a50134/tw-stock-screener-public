@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 
 import analysis
 import brief
+import chart_img
 from table_img import font, tag
 
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +58,7 @@ def fields(text):
     return L[0], out
 
 
-def card(d, y, head, F, act, measure=False, order=None):
+def card(d, y, head, F, act, measure=False, order=None, chart=None):
     """畫一張卡；measure=True 只算高度"""
     f, fb, fh = font(25), font(25, True), font(31, True)
     tw = W - 2 * PAD - LBL - 24
@@ -72,6 +73,11 @@ def card(d, y, head, F, act, measure=False, order=None):
         else:
             d.text((PAD + 18, y + 13), head.replace("【", "").replace("】", "  "), font=fh, fill="white")
     y += 74
+    if chart:  # chart = (股票資料, 第幾天, sop_plan 的一列)：標題下面放小走勢圖
+        ch_h = chart_img.CHART_H if order is None else chart_img.MINI_H  # 推薦卡畫大一點、精簡卡畫小一點
+        if not measure:
+            chart_img.draw(d, PAD, y - 4, W - 2 * PAD, ch_h, *chart)
+        y += ch_h + 10
     for k in order or ORDER:
         v = F.get(k)
         if not v:
@@ -187,7 +193,7 @@ def build(plan, data, profiles, n_img=4, top_ok=8, top_wait=5, notes=None):
         s = by[r["id"]]
         head, F = fields(analysis.block(s, analysis.facts(s, t), profiles.get(r["id"]), r))
         F["建議"] = analysis.advise(s, t, r)
-        return head, F
+        return head, F, (s, t, r)
 
     tmp = ImageDraw.Draw(Image.new("RGB", (W, 10)))
     blocks = [(table(tmp, 0, table_rows, True), lambda d, y: table(d, y, table_rows))]
@@ -195,9 +201,10 @@ def build(plan, data, profiles, n_img=4, top_ok=8, top_wait=5, notes=None):
         blocks.append((notes_block(tmp, 0, notes, True), lambda d, y: notes_block(d, y, notes)))
     for kind, rows in (("full", full), ("mini", mini)):
         for r in rows:
-            h, F = item(r)
+            h, F, ch = item(r)
             o = None if kind == "full" else MINI
-            blocks.append((card(tmp, 0, h, F, F["建議"], True, o), lambda d, y, h=h, F=F, o=o: card(d, y, h, F, F["建議"], False, o)))
+            ch = ch if len([x for x in (ch[0].get("c") or [])[: ch[1] + 1] if x]) >= 10 else None  # 每檔都放走勢圖（資料太少的不放）
+            blocks.append((card(tmp, 0, h, F, F["建議"], True, o, ch), lambda d, y, h=h, F=F, o=o, ch=ch: card(d, y, h, F, F["建議"], False, o, ch)))
     # 依序裝進最多 n_img 張；每張扣掉標題 120＋頁尾 60
     pages, cur, used = [], [], 0
     for bh, fn in blocks:
