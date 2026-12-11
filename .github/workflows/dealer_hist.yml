@@ -1,0 +1,35 @@
+name: 補自營商買賣超歷史（回測用）
+# 2026-12-11 使用者要求補自營商（溫首盛「三大法人同買」要用）。和 hist.yml／extra_hist.yml 共用 hist-data 分支，用同一個 concurrency 排隊
+on:
+  schedule:
+    - cron: '23 1,7,13,19 * * *'
+  workflow_dispatch:
+concurrency: hist-data
+permissions:
+  contents: write
+jobs:
+  dealer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      TZ: Asia/Taipei
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests
+      - name: 取出已補的資料
+        run: git fetch -q --depth 1 origin hist-data && git worktree add -q /tmp/h FETCH_HEAD
+      - name: 自營商買賣超（證交所 T86、櫃買）
+        run: python dealer_hist.py /tmp/h/hist 300
+      - name: 存回 hist-data 分支
+        working-directory: /tmp/h
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git checkout -q --orphan fresh && git commit -q -m "全市場歷史 $(date +%F)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:hist-data
