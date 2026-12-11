@@ -144,5 +144,122 @@ def main2():
     run("晨星＋低檔 或 多頭吞噬＋低檔＋放量（合併）", ms | mb)
 
 
+def main3():
+    """2026-12-11 使用者貼 stockwarden／IG 的 K 線型態文章（網站連不上，用標準定義）：補測其餘常見型態
+    偏多型態放在「低檔」（月線下＋5 日跌 5%），偏空型態放在「高檔」（月線上＋5 日漲 5%），都跟同位置的對照組比"""
+    import boll_combo_bt as K
+    B.header()
+    mk = K.f_mkt
+    hi_zone = (C > MA20) & (C / sh(C, 5) - 1 >= 0.05)
+    o1, c1, h1, l1 = sh(O), sh(C), sh(HI), sh(LO)
+    o2, c2 = sh(O, 2), sh(C, 2)
+    b1 = np.abs(c1 - o1)
+    inv_hammer = ok_bar & (upper_sh >= 2 * np.abs(body)) & (upper_sh >= 0.5 * rng) & (lower_sh <= 0.15 * rng)
+    doji = ok_bar & (np.abs(body) <= 0.1 * rng)
+    piercing = red & (c1 < o1) & (O < l1) & (C > (o1 + c1) / 2) & (C < o1)
+    dark_cloud = black & (c1 > o1) & (O > h1) & (C < (o1 + c1) / 2) & (C > o1)
+    bull_harami = red & (c1 < o1) & (O > c1) & (C < o1) & (b1 >= 0.02 * o1)
+    bear_harami = black & (c1 > o1) & (O < c1) & (C > o1) & (b1 >= 0.02 * o1)
+    soldiers = red & (c1 > o1) & (c2 > o2) & (C > c1) & (c1 > c2) & (O > o1) & (O < c1) & (o1 > o2) & (o1 < c2)
+    crows = black & (c1 < o1) & (c2 < o2) & (C < c1) & (c1 < c2) & (O < o1) & (O > c1) & (o1 < o2) & (o1 > c2)
+    shooting = inv_hammer & (O < sh(HI)) & hi_zone
+    morning_doji = red & (sh(doji.astype(float)) > 0) & big_black2 & (C >= (o2 + c2) / 2)
+    evening = black & (sh(C) > sh(O)) & False
+    evening = black & ((c2 - o2) / o2 >= 0.02) & (np.abs(c1 - o1) <= 0.3 * (c2 - o2)) & (C <= (o2 + c2) / 2)
+    print("=== 對照組 ===")
+    run("低檔（月線下＋5 日跌 5%）", low_zone)
+    run("低檔＋大盤在月線下", low_zone & ~mk)
+    run("高檔（月線上＋5 日漲 5%）", hi_zone)
+    print("=== 偏多型態（低檔）===")
+    for nm, m in (("倒錘", inv_hammer), ("十字星", doji), ("刺透線", piercing), ("陽孕線", bull_harami),
+                  ("紅三兵", soldiers), ("早晨十字星", morning_doji), ("晨星", morning)):
+        run(nm + "＋低檔", m & low_zone)
+        run(nm + "＋低檔＋大盤在月線下", m & low_zone & ~mk)
+    print("=== 偏空型態（高檔）：看之後是不是比對照組差 ===")
+    for nm, m in (("吊人線（錘子形）", hammer), ("流星", shooting), ("烏雲罩頂", dark_cloud), ("陰孕線", bear_harami),
+                  ("黑三鴉", crows), ("夜星", evening), ("空頭吞噬", bear_eng)):
+        run(nm + "＋高檔", m & hi_zone)
+
+
+def ema(x, n):
+    """指數移動平均（缺值沿用前一天）"""
+    a = 2.0 / (n + 1)
+    out = np.full(x.shape, np.nan)
+    cur = np.full(x.shape[1], np.nan)
+    for t in range(x.shape[0]):
+        v = x[t]
+        new = np.where(np.isnan(cur), v, np.where(np.isnan(v), cur, a * v + (1 - a) * cur))
+        out[t] = cur = new
+    return out
+
+
+def exit_yellow(t, j, maxd=60, stop=0.12):
+    """黃綠紅出場：收盤跌破黃線（EMA50）隔天開盤賣；也設 12% 停損；最多 maxd 天"""
+    e = t + 1
+    if e + 1 >= T or not (O[e, j] > 0):
+        return np.nan
+    buy = O[e, j]
+    for k in range(e + 1, min(e + maxd, T)):
+        if B.JUMP[k, j]:
+            return C[k - 1, j] / buy - 1 - I.COST
+        if C[k - 1, j] < buy * (1 - stop) or C[k - 1, j] < E50[k - 1, j]:
+            return (O[k, j] or C[k - 1, j]) / buy - 1 - I.COST
+    k = min(e + maxd, T) - 1
+    return C[k, j] / buy - 1 - I.COST
+
+
+E50 = None
+
+
+def main4():
+    """2026-12-11 使用者貼 CMoney 溫首盛「黃綠紅海撈操作法」：
+    長期：EMA50（黃）>EMA120（綠）>EMA240（紅）多頭排列，破黃停損
+    攻擊訊號：MACD 多方控盤（DIF 與 MACD 都在 0 軸上）＋紅兵發散（柱狀體紅色且變長）／綠兵收斂（柱狀體綠色且變短）
+    籌碼：三大法人同買（這裡用外資＋投信，近 5 日都買超；資料沒有自營商）
+    中期：一目均衡表站上雲帶；短期：布林通道突破（用收盤突破上軌近似）"""
+    global E50
+    import boll_combo_bt as K
+    B.header()
+    E50, E120, E240 = ema(C, 50), ema(C, 120), ema(C, 240)
+    e12, e26 = ema(C, 12), ema(C, 26)
+    dif = e12 - e26
+    sig = ema(dif, 9)
+    hist = dif - sig
+    bull_arr = (E50 > E120) & (E120 > E240) & (C > E50)
+    ctrl = (dif > 0) & (sig > 0)
+    red_exp = ctrl & (hist > 0) & (hist > sh(hist))
+    green_con = ctrl & (hist < 0) & (hist > sh(hist))
+    fi5 = B.ma(B.nn(B.FI), 5) > 0 if hasattr(B, "ma") else B.FI > 0
+    it5 = B.ma(B.nn(B.IT), 5) > 0 if hasattr(B, "ma") else B.IT > 0
+    inst = fi5 & it5
+    hh = B.rmax(HI, 52)
+    ll = B.rmin(LO, 52)
+    h9, l9 = B.rmax(HI, 9), B.rmin(LO, 9)
+    h26, l26 = B.rmax(HI, 26), B.rmin(LO, 26)
+    spa = sh((h9 + l9) / 2 / 2 + (h26 + l26) / 2 / 2, 26)
+    spb = sh((hh + ll) / 2, 26)
+    above_cloud = C > np.maximum(spa, spb)
+    base_n = B.BASE_OK
+    print("=== 黃綠紅（長期）===")
+    for nm, m in (("多頭排列（黃>綠>紅、收盤在黃線上）", bull_arr),
+                  ("多頭排列＋MACD 紅兵發散", bull_arr & red_exp),
+                  ("多頭排列＋MACD 綠兵收斂（整理末端）", bull_arr & green_con),
+                  ("多頭排列＋紅兵發散＋外資投信近 5 日都買超", bull_arr & red_exp & inst),
+                  ("多頭排列＋紅兵發散＋站上一目雲帶", bull_arr & red_exp & above_cloud),
+                  ("多頭排列＋紅兵發散＋外資投信買＋站上雲帶", bull_arr & red_exp & inst & above_cloud)):
+        ev = I.onsets(thin(m & base_n))
+        I.stat(nm + " → 賣法（停損 12%、漲 10% 先賣一半）", ev, lambda t, j: I.exit_sim(t, j, "half"))
+        I.stat(nm + " → 破黃線（EMA50）出場", ev, lambda t, j: exit_yellow(t, j))
+    print("=== 對照：空頭排列（黃<綠<紅）不碰 ===")
+    bear_arr = (E50 < E120) & (E120 < E240) & (C < E50)
+    ev = I.onsets(thin(bear_arr & base_n))
+    I.stat("空頭排列 → 賣法（停損 12%、漲 10% 先賣一半）", ev, lambda t, j: I.exit_sim(t, j, "half"))
+    rnd = np.zeros((T, S), bool)
+    rnd[::10] = True
+    ev = I.onsets(rnd & base_n)
+    I.stat("隨便買（對照）→ 賣法（停損 12%、漲 10% 先賣一半）", ev, lambda t, j: I.exit_sim(t, j, "half"))
+    I.stat("隨便買（對照）→ 破黃線（EMA50）出場", ev, lambda t, j: exit_yellow(t, j))
+
+
 if __name__ == "__main__":
-    main2() if len(sys.argv) > 2 and sys.argv[2] == "2" else main()
+    main4() if len(sys.argv) > 2 and sys.argv[2] == "4" else main3() if len(sys.argv) > 2 and sys.argv[2] == "3" else main2() if len(sys.argv) > 2 and sys.argv[2] == "2" else main()
