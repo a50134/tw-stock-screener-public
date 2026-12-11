@@ -193,6 +193,24 @@ def ema(x, n):
     return out
 
 
+LINE = None
+
+
+def exit_line(t, j, maxd=120, stop=None):
+    """收盤跌破指定均線（全域 LINE）隔天開盤賣；stop 有值就另外設停損；最多 maxd 天（紅線巴來巴去法：不設停損、抱到跌破紅線）"""
+    e = t + 1
+    if e + 1 >= T or not (O[e, j] > 0):
+        return np.nan
+    buy = O[e, j]
+    for k in range(e + 1, min(e + maxd, T)):
+        if B.JUMP[k, j]:
+            return C[k - 1, j] / buy - 1 - I.COST
+        if C[k - 1, j] < LINE[k - 1, j] or (stop and C[k - 1, j] < buy * (1 - stop)):
+            return (O[k, j] or C[k - 1, j]) / buy - 1 - I.COST
+    k = min(e + maxd, T) - 1
+    return C[k, j] / buy - 1 - I.COST
+
+
 def exit_yellow(t, j, maxd=60, stop=0.12):
     """黃綠紅出場：收盤跌破黃線（EMA50）隔天開盤賣；也設 12% 停損；最多 maxd 天"""
     e = t + 1
@@ -261,5 +279,135 @@ def main4():
     I.stat("隨便買（對照）→ 破黃線（EMA50）出場", ev, lambda t, j: exit_yellow(t, j))
 
 
+def main5():
+    """2026-12-11 使用者再貼 CMoney 文章：紅線巴來巴去法（站上 EMA240 買、跌破賣）、一目均衡表全部排列、一目兩線貼合"""
+    global LINE
+    B.header()
+    E50, E120, E240 = ema(C, 50), ema(C, 120), ema(C, 240)
+    h9, l9, h26, l26, h52, l52 = B.rmax(HI, 9), B.rmin(LO, 9), B.rmax(HI, 26), B.rmin(LO, 26), B.rmax(HI, 52), B.rmin(LO, 52)
+    tenkan, kijun = (h9 + l9) / 2, (h26 + l26) / 2
+    spa, spb = sh((tenkan + kijun) / 2, 26), sh((h52 + l52) / 2, 26)
+    base_n = B.BASE_OK
+    half = lambda t, j: I.exit_sim(t, j, "half")  # noqa: E731
+    print("=== 紅線巴來巴去法（站上紅線 EMA240 買，跌破紅線賣）===")
+    cross = (C > E240) & (sh(C) <= sh(E240))
+    ev = I.onsets(thin(cross & base_n, 20))
+    LINE = E240
+    I.stat("站上紅線 → 抱到跌破紅線（不停損，最多 120 天）", ev, lambda t, j: exit_line(t, j))
+    I.stat("站上紅線 → 跌破紅線或停損 12%", ev, lambda t, j: exit_line(t, j, 120, 0.12))
+    I.stat("站上紅線 → 現行賣法（停損 12%、漲 10% 先賣一半）", ev, half)
+    ev2 = I.onsets(thin(cross & base_n & (E50 > E240), 20))
+    I.stat("站上紅線＋黃線已在紅線上 → 現行賣法", ev2, half)
+    print("=== 一目均衡表排列：收盤＞轉換線＞樞紐線＞EMA50＞先行1＞先行2（文章的波段噴出要訣）===")
+    align = (C > tenkan) & (tenkan > kijun) & (kijun > E50) & (E50 > spa) & (spa > spb)
+    align2 = (C > tenkan) & (tenkan > kijun) & (E50 > spa) & (spa > spb)
+    bull = (E50 > E120) & (E120 > E240)
+    LINE = E50
+    for nm, m in (("完整排列（轉換線＞樞紐線＞EMA50＞先行1＞先行2）", align), ("完整排列＋黃綠紅多頭排列", align & bull),
+                  ("簡化排列（不要求樞紐線＞EMA50）", align2)):
+        ev = I.onsets(thin(m & base_n))
+        I.stat(nm + " → 現行賣法", ev, half)
+        I.stat(nm + " → 破黃線出場", ev, lambda t, j: exit_line(t, j, 60, 0.12))
+    print("=== 一目兩線貼合：轉換線與樞紐線貼在一起（差 0.5% 內）後，轉換線向上穿越樞紐線 ===")
+    tight = np.abs(tenkan - kijun) <= 0.005 * kijun
+    was_tight = tight | (sh(tight.astype(float)) > 0) | (sh(tight.astype(float), 2) > 0)
+    gc = (tenkan > kijun * 1.0) & ~tight & was_tight & (C > tenkan)
+    for nm, m in (("貼合後轉換線穿越樞紐線且收盤在轉換線上", gc), ("＋黃綠紅多頭排列", gc & bull), ("＋收盤在雲帶上", gc & (C > np.maximum(spa, spb)))):
+        ev = I.onsets(thin(m & base_n))
+        I.stat(nm + " → 現行賣法", ev, half)
+        I.stat(nm + " → 抱 20 天", ev, lambda t, j: I.hold_ret(t, j, 20))
+    rnd = np.zeros((T, S), bool)
+    rnd[::10] = True
+    ev = I.onsets(rnd & base_n)
+    I.stat("隨便買（對照）→ 現行賣法", ev, half)
+    I.stat("隨便買（對照）→ 抱 20 天", ev, lambda t, j: I.hold_ret(t, j, 20))
+
+
+G = {}
+
+
+def exit_art(t, j, maxd=40, stop=0.12):
+    """文章的短線被動賣出：收盤跌破轉換線、或月線敏感帶轉不敏感（EMA20<SMA20）、或 MACD 紅兵轉綠兵；另設停損 12%、最多 maxd 天"""
+    e = t + 1
+    if e + 1 >= T or not (O[e, j] > 0):
+        return np.nan
+    buy = O[e, j]
+    tk, e20, s20, hs = G["tenkan"], G["ema20"], G["sma20"], G["hist"]
+    for k in range(e + 1, min(e + maxd, T)):
+        if B.JUMP[k, j]:
+            return C[k - 1, j] / buy - 1 - I.COST
+        i = k - 1
+        if C[i, j] < buy * (1 - stop) or C[i, j] < tk[i, j] or e20[i, j] < s20[i, j] or (hs[i, j] <= 0 < hs[i - 1, j]):
+            return (O[k, j] or C[i, j]) / buy - 1 - I.COST
+    k = min(e + maxd, T) - 1
+    return C[k, j] / buy - 1 - I.COST
+
+
+def main6():
+    """2026-12-11 使用者貼 CMoney 溫首盛「6 進場策略」（短線）：①三大法人同買 ②黃綠紅多頭排列 ③收盤在轉換線上
+    ④收盤突破布林修正箱上箱價 ⑤MACD 紅兵（DIF／MACD 在 0 軸上、綠轉紅頭 3 天內最佳）⑥月線敏感帶敏感（EMA20＞SMA20）
+    賣點（被動）：跌破轉換線、EMA20＜SMA20、紅兵轉綠兵（主動：布林上軌背離、MACD 紅兵背離，這裡不測）
+    資料沒有自營商，①用外資＋投信近 5 日都買超"""
+    B.header()
+    E50, E120, E240 = ema(C, 50), ema(C, 120), ema(C, 240)
+    e12, e26 = ema(C, 12), ema(C, 26)
+    dif = e12 - e26
+    sig = ema(dif, 9)
+    hist = dif - sig
+    ctrl = (dif > 0) & (sig > 0)
+    h9, l9, h26, l26 = B.rmax(HI, 9), B.rmin(LO, 9), B.rmax(HI, 26), B.rmin(LO, 26)
+    tenkan = (h9 + l9) / 2
+    sma20 = B.ma(C, 20)
+    ema20 = ema(C, 20)
+    sd = np.sqrt(np.maximum(B.ma(C * C, 20) - sma20 ** 2, 0))
+    UB, LB = sma20 + 2 * sd, sma20 - 2 * sd
+    touchU, touchL = HI >= UB, LO <= LB
+    brk = np.zeros((T, S), bool)
+    brk_long = np.zeros((T, S), bool)  # 整理時間長（上箱價到突破超過 10 天）
+    lastH, lastD = np.full(S, np.nan), np.full(S, -999)
+    has_low = np.zeros(S, bool)
+    for t in range(T):
+        valid = ~np.isnan(lastH) & has_low & ((t - lastD) <= 80) & ((t - lastD) >= 3)
+        b = touchU[t] & valid & (C[t] > np.nan_to_num(lastH, nan=1e18))
+        brk[t] = b
+        brk_long[t] = b & ((t - lastD) >= 10)
+        tu = touchU[t] & ~np.isnan(HI[t])
+        lastH = np.where(tu, HI[t], lastH)
+        lastD = np.where(tu, t, lastD)
+        has_low = np.where(tu, False, has_low | (touchL[t] & ~np.isnan(lastH)))
+    brk5 = np.zeros((T, S), bool)
+    for k in range(5):
+        brk5[k:] |= brk[:T - k]
+    G.update(tenkan=tenkan, ema20=ema20, sma20=sma20, hist=hist)
+    bull = (E50 > E120) & (E120 > E240)
+    s1 = B.ma(B.nn(B.FI), 5) > 0
+    s1 = s1 & (B.ma(B.nn(B.IT), 5) > 0)
+    s3 = C > tenkan
+    green_to_red = (hist > 0) & (np.minimum(sh(hist), np.minimum(sh(hist, 2), sh(hist, 3))) <= 0)
+    s5 = ctrl & (hist > 0) & (hist > sh(hist))
+    s5f = ctrl & green_to_red & (hist > sh(hist))
+    s6 = ema20 > sma20
+    combos = (
+        ("②③⑥ 黃綠紅＋站上轉換線＋月線敏感", bull & s3 & s6),
+        ("②③⑤⑥ ＋MACD 紅兵", bull & s3 & s5 & s6),
+        ("②③⑤⑥ ＋紅兵頭 3 天（綠轉紅）", bull & s3 & s5f & s6),
+        ("②③④⑥ ＋突破修正箱（近 5 天）", bull & s3 & brk5 & s6),
+        ("②③④⑤⑥ 五項", bull & s3 & brk5 & s5 & s6),
+        ("①②③④⑤⑥ 六項全齊（外資投信代替三大法人）", s1 & bull & s3 & brk5 & s5 & s6),
+        ("①②③⑤⑥（不要求突破箱）", s1 & bull & s3 & s5 & s6),
+        ("④ 單獨：突破修正箱（整理超過 10 天）", brk_long),
+        ("④ 單獨：突破修正箱（任何時間）", brk),
+    )
+    for nm, m in combos:
+        ev = I.onsets(thin(m & B.BASE_OK))
+        I.stat(nm + " → 現行賣法", ev, lambda t, j: I.exit_sim(t, j, "half"))
+        I.stat(nm + " → 文章賣法（破轉換線／敏感帶轉弱／紅轉綠）", ev, lambda t, j: exit_art(t, j))
+    rnd = np.zeros((T, S), bool)
+    rnd[::10] = True
+    ev = I.onsets(rnd & B.BASE_OK)
+    I.stat("隨便買（對照）→ 現行賣法", ev, lambda t, j: I.exit_sim(t, j, "half"))
+    I.stat("隨便買（對照）→ 文章賣法", ev, lambda t, j: exit_art(t, j))
+
+
 if __name__ == "__main__":
-    main4() if len(sys.argv) > 2 and sys.argv[2] == "4" else main3() if len(sys.argv) > 2 and sys.argv[2] == "3" else main2() if len(sys.argv) > 2 and sys.argv[2] == "2" else main()
+    (main5(), main6()) if len(sys.argv) > 2 and sys.argv[2] == "56" else main5() if len(sys.argv) > 2 and sys.argv[2] == "5" else main4() if len(sys.argv) > 2 and sys.argv[2] == "4" else main3() if len(sys.argv) > 2 and sys.argv[2] == "3" else main2() if len(sys.argv) > 2 and sys.argv[2] == "2" else main()
