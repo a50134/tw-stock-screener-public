@@ -619,6 +619,62 @@ def deep_rebound(data, reg=None, top=150, look=10):
     return "\n".join(L)
 
 
+def morning_star(data, reg=None, min_vol=500, top=8):
+    """跌深晨星（2026-12-11 使用者同意先加、算算看，不好就刪；出處：使用者要研究 K 線型態，research/kline_bt.py）
+    條件（跟回測一模一樣）：
+      ① 大盤（0050）收盤在月線下（大盤在月線上時這招沒有優勢，不列）
+      ② 個股跌深：收盤在月線下、5 日跌 5% 以上
+      ③ 晨星：兩天前長黑 K（跌 2% 以上）→ 昨天小 K（實體不到長黑的 3 成）→ 今天紅 K 收進長黑一半以上；
+         或早晨十字星：昨天是十字星（實體不到全日振幅 1 成）
+      只列均量 500 張以上；買法：隔天開盤買、停損 −12%、漲 10% 先賣一半（剩下停損拉到成本）、從最高點回落 10% 賣
+    回測（2014～2026 全市場 2,598 檔含已下市；大盤在月線下）：晨星 1,873 次勝率 67%、平均 +3.3%（13 年賺 10 年）；
+      早晨十字星 559 次 70%、+3.4%；大盤在月線上只有 52%、−0.4%（沒用）。事件集中在少數急跌日，不是獨立的，先小額分批"""
+    D, S = data["dates"], data["stocks"]
+    t = len(D) - 1
+    m = next((x["c"] for x in S if x["id"] == "0050"), None)
+    if not m or t < 30 or not m[t] or m[t] >= sum(m[t - 19:t + 1]) / 20:
+        return ""
+    warn, rwhy = reg if reg is not None else (None, "")
+    hits = []
+    for x in S:
+        if x["id"].startswith("00") or not x.get("o") or t < 30:
+            continue
+        c, o, h, l, v = x["c"], x["o"], x["h"], x["l"], x["v"]
+        try:
+            if not all((c[t], c[t - 1], c[t - 2], c[t - 5], o[t], o[t - 1], o[t - 2], h[t], l[t], h[t - 1], l[t - 1])):
+                continue
+        except (IndexError, TypeError):
+            continue
+        if sum(v[t - 20:t]) / 20 < min_vol:
+            continue
+        ma20 = sum(c[t - 19:t + 1]) / 20
+        if not (c[t] < ma20 and c[t] / c[t - 5] - 1 <= -0.05):
+            continue
+        red = c[t] > o[t]
+        big_black = (o[t - 2] - c[t - 2]) / o[t - 2] >= 0.02
+        if not (red and big_black and c[t] >= (o[t - 2] + c[t - 2]) / 2):
+            continue
+        body1, rng1 = abs(c[t - 1] - o[t - 1]), h[t - 1] - l[t - 1]
+        star = body1 <= 0.3 * (o[t - 2] - c[t - 2])
+        doji = rng1 > 0 and body1 <= 0.1 * rng1
+        if not (star or doji):
+            continue
+        hits.append((c[t] / c[t - 5] - 1, x, "早晨十字星" if doji else "晨星"))
+    if not hits:
+        return ""
+    nd = next_day(D[t])
+    L = ["🌅 跌深晨星（大盤在月線下；試用中，不好就刪）：%d 檔" % len(hits)]
+    if warn:
+        L.append("⚠️ 系統性衰退警訊（%s）：空頭年反彈較不可靠，小量就好" % rwhy)
+    for d5, x, kind in sorted(hits, key=lambda z: z[0])[:top]:
+        c = x["c"]
+        L.append("・%s %s 收 %s（5 日 %+.0f%%、%s）➜ %s 開盤買，掛 %s 以下（開盤大漲 3%% 以上不追），停損 %s（−12%%），漲到 %s（+10%%）先賣一半" % (
+            x["id"], x["name"], exits.px(c[t]), d5 * 100, kind, nd, tick(c[t] * 1.02), tick(c[t] * 0.88), tick(c[t] * 1.10)))
+    L.append("規則：大盤弱時股票跌深後出現晨星／早晨十字星，回測（2014～2026 全市場含已下市）大盤在月線下勝率 67%、平均 +3.3%；"
+             "事件集中在急跌日，單檔不超過資金 1 成、分批買。賣法：停損 −12%，漲 10% 先賣一半、剩下停損拉到成本、從最高點回落 10% 賣，最多抱 40 天。")
+    return "\n".join(L)
+
+
 def handoff(data, min_vol=500, top=8):
     """大盤跌深時的兩份名單（2026-11-26 使用者同意；出處：理財達人秀 11/23 林漢偉、陳威良）
     ① 斷頭後法人接手：0050 離 60 日高點 −10% 以上時，融資 3 天減 10% 以上＋外資投信 3 天合計買超
