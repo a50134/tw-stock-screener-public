@@ -389,6 +389,13 @@ def main():
             drtext = crash.deep_rebound(ld("data.json"), reg)  # 大跌時的跌深反彈（站回 5 日線才買；2026-11-21 使用者同意）
             if drtext:
                 add(["report_discord.txt", "report_line.txt"], drtext)
+            try:  # 急跌日弱勢股抄底（2026-12-11 使用者說先小額試用、不好就刪）
+                wdtext = "" if "weak_dip" in PAUSED else crash.weak_dip(ld("data.json"), reg)
+                if wdtext:
+                    add(["report_discord.txt", "report_line.txt"], wdtext)
+                    log("急跌日弱勢股抄底已加入報告：", wdtext.split("\n")[0][:60])
+            except Exception as e:
+                log("急跌日弱勢股抄底失敗，略過：", e)
             try:  # 跌深晨星（大盤在月線下才有效；2026-12-11 使用者同意先加、算算看、不好就刪）
                 mstext = "" if "morning_star" in PAUSED else crash.morning_star(ld("data.json"), reg)
                 if mstext:
