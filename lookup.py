@@ -80,6 +80,46 @@ def news_lines(s, n=5):
     return out
 
 
+# 第 3 階段新聞檢查（2026-12-12 使用者要求）：每檔候選股看近 7 天新聞，只做「一票否決」與「事件提醒」，利多不加分（利多多半已反映在股價、沒有歷史資料可回測）
+VETO = ("掏空", "違約", "跳票", "檢調", "搜索", "起訴", "約談", "處置", "全額交割", "暫停交易", "停止買賣", "下市", "破產", "重整", "財報不實",
+        "保留意見", "更正財報", "火災", "停工", "召回", "取消收購", "砍單", "下修財測", "下修展望", "出口管制", "禁令", "裁罰", "遭罰", "虧損擴大")
+EVENT = ("法說會", "除權息", "除息", "除權", "股東會", "現金增資", "增資", "可轉債", "公司債")
+
+
+def news_check(s, days=7):
+    """回傳 (否決理由清單, 事件提醒清單, 看了幾則)；只看近 days 天、標題去重"""
+    import datetime as dt
+    cut = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+    veto, event, seen, n = [], [], set(), 0
+    for x in s.get("news") or []:
+        title = x["title"].rsplit(" - ", 1)[0]
+        if x["d"] < cut or title in seen or "個股概覽" in title:
+            continue
+        seen.add(title)
+        n += 1
+        for w in VETO:
+            if w in title:
+                veto.append("%s「%s」%s" % (x["d"][5:].replace("-", "/"), w, title[:40]))
+                break
+        else:
+            for w in EVENT:
+                if w in title:
+                    event.append("%s「%s」%s" % (x["d"][5:].replace("-", "/"), w, title[:40]))
+                    break
+    return veto, event, n
+
+
+def news_check_line(s):
+    veto, event, n = news_check(s)
+    if veto:
+        return "・📰 新聞檢查（近 7 天 %d 則）：⛔ 有可能一票否決的消息，先弄清楚再買：" % n + "；".join(veto[:3])
+    if event:
+        return "・📰 新聞檢查（近 7 天 %d 則）：⚠️ 有事件要小心（法說會／除權息／增資等，前後容易跳空，可縮小或避開）：" % n + "；".join(event[:3])
+    if n == 0:
+        return "・📰 新聞檢查：⚪ 近 7 天沒抓到這檔的新聞（不代表沒事，下單前自己看一眼公開資訊觀測站的重大訊息）"
+    return "・📰 新聞檢查（近 7 天 %d 則）：✅ 沒看到否決或事件消息（只是標題關鍵字，新聞沒有涵蓋公開資訊觀測站的重大訊息，下單前仍要自己看一眼）" % n
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if "--event" in sys.argv:  # GitHub 手動執行：從事件檔讀輸入，不經過環境變數（執行紀錄不會顯示查了什麼）
@@ -183,6 +223,10 @@ def main():
         nl = news_lines(s, 10 if "--deep" in sys.argv else 5)
         if nl:
             L.append("・最近新聞：\n" + "\n".join(nl))
+        try:  # 第 3 階段新聞檢查：一票否決＋事件提醒
+            L.append(news_check_line(s))
+        except Exception as e:
+            print("新聞檢查失敗，略過：", type(e).__name__)
         if "--deep" in sys.argv:  # 深入分析：財報趨勢、大事件反應、預約單價位（真實紀錄＋1 萬次模擬）、幾點下單、適合你的做法
             try:
                 import deepdive
