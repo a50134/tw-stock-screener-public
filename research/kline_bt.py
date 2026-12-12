@@ -409,5 +409,27 @@ def main6():
     I.stat("隨便買（對照）→ 文章賣法", ev, lambda t, j: exit_art(t, j))
 
 
+def main7():
+    """營收獲利訊號（營收創新高＋年增 20%＋EPS 年增 20%＋站上月線）與跌深晨星 並用：各自在大盤強／弱時的表現、聯集、交集"""
+    import boll_combo_bt as K
+    B.header()
+    A = K.f_rev & K.f_eps & (C > MA20)
+    mk = K.f_mkt
+    ms = (morning | morning_doji_mask()) & low_zone & ~mk
+    half = lambda t, j: I.exit_sim(t, j, "half")  # noqa: E731
+    for nm, m in (("營收獲利訊號（全部）", A), ("營收獲利訊號＋大盤在月線上", A & mk), ("營收獲利訊號＋大盤在月線下", A & ~mk),
+                  ("跌深晨星／早晨十字星＋大盤在月線下", ms), ("聯集（兩種訊號任一個）", A | ms),
+                  ("交集（兩種同時符合）", A & ms)):
+        ev = I.onsets(thin(m & B.BASE_OK))
+        I.stat(nm + " → 現行賣法", ev, half)
+
+
+def morning_doji_mask():
+    o1, c1 = sh(O), sh(C)
+    o2, c2 = sh(O, 2), sh(C, 2)
+    doji = ok_bar & (np.abs(body) <= 0.1 * rng)
+    return red & (sh(doji.astype(float)) > 0) & ((o2 - c2) / o2 >= 0.02) & (C >= (o2 + c2) / 2)
+
+
 if __name__ == "__main__":
-    (main5(), main6()) if len(sys.argv) > 2 and sys.argv[2] == "56" else main5() if len(sys.argv) > 2 and sys.argv[2] == "5" else main4() if len(sys.argv) > 2 and sys.argv[2] == "4" else main3() if len(sys.argv) > 2 and sys.argv[2] == "3" else main2() if len(sys.argv) > 2 and sys.argv[2] == "2" else main()
+    main7() if len(sys.argv) > 2 and sys.argv[2] == "7" else (main5(), main6()) if len(sys.argv) > 2 and sys.argv[2] == "56" else main5() if len(sys.argv) > 2 and sys.argv[2] == "5" else main4() if len(sys.argv) > 2 and sys.argv[2] == "4" else main3() if len(sys.argv) > 2 and sys.argv[2] == "3" else main2() if len(sys.argv) > 2 and sys.argv[2] == "2" else main()
