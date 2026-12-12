@@ -70,13 +70,32 @@ DEFAULT = (
 ).split()
 
 
-def get(dataset, sid="", start="", wait=True):
+def news_week(sid, days=7):
+    """近 days 天個股新聞。2026-12-12 審查發現：只給 start_date 時 FinMind 只回那一天（當初是「30 天前」那一天，新聞全是舊的）。
+    先用起訖日一次抓；若回來的只有一天，改成逐日抓"""
+    today = dt.date.today()
+    a = (today - dt.timedelta(days=days)).isoformat()
+    rows = get("TaiwanStockNews", sid, a, end=today.isoformat())
+    if len({str(x.get("date", ""))[:10] for x in rows}) > 1:
+        return rows
+    out = list(rows)
+    for k in range(days):
+        d = (today - dt.timedelta(days=k)).isoformat()
+        if any(str(x.get("date", ""))[:10] == d for x in out):
+            continue
+        out += get("TaiwanStockNews", sid, d, end=d)
+    return out
+
+
+def get(dataset, sid="", start="", wait=True, end=""):
     """wait=False：碰到每小時請求上限就直接放棄（美股段落用，不要為了備援資料等 10 分鐘）"""
     params = {"dataset": dataset}
     if sid:
         params["data_id"] = sid
     if start:
         params["start_date"] = start
+    if end:
+        params["end_date"] = end
     if TOKEN:
         params["token"] = TOKEN
     for attempt in range(10):
@@ -299,7 +318,7 @@ def main():
             "per": [] if etf else get("TaiwanStockPER", sid, start_per),
             "hs": get("TaiwanStockHoldingSharesPer", sid, start_px) if HS_OK[0] and not lite else [],
             "dt": [] if lite else get("TaiwanStockDayTrading", sid, start_px),
-            "news": [] if lite else get("TaiwanStockNews", sid, start_news),
+            "news": [] if lite else news_week(sid),
         }
         # 資產負債表（算 ROE 用）：只有財報出新的一季、或上一份還沒有 ROE 時才抓（--lite 也抓），平常沿用
         if not etf and r["fin"]:
