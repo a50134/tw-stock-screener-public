@@ -93,7 +93,7 @@ def plan(s, t, prof, row, cfg, data):
         return L, info
     stop = row.get("stop") if row else None
     if not stop:
-        stop = exits.tick(c * 0.92)
+        stop = exits.tick(c * 0.88)  # 2026-12-12：預設停損改 12%（和回測的賣法一致；原本 8% 會讓張數算多、停損比建議價近）
     entry = row["hi"] if row and row.get("hi") else c
     per = max(entry - stop, entry * 0.01)
     n_risk = int(cap * R["per_trade_pct"] / 100 / per)

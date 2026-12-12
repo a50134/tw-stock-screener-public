@@ -65,18 +65,20 @@ def add_band(sid):
 
 
 def news_lines(s, n=5):
-    import alert
+    import datetime as dt
+    cut = (dt.date.today() - dt.timedelta(days=10)).isoformat()
     out = []
     seen = set()
     for x in s.get("news") or []:
+        if str(x.get("d", ""))[:10] < cut:  # 太舊的不算（2026-12-12 審查：之前全是 30 天前的）
+            continue
         k = x["title"].rsplit(" - ", 1)[0]
         if k in seen or "個股概覽" in k:  # 重複的、沒內容的股價頁不算新聞
             continue
         seen.add(k)
         if len(out) >= n:
             break
-        g = alert.tone(x["title"], alert.UP + alert.GOOD, alert.DOWN + alert.BAD)
-        out.append("　%s %s %s" % (x["d"][5:].replace("-", "/"), "🟢利多" if g > 0 else "🔴利空" if g < 0 else "⚪", x["title"].rsplit(" - ", 1)[0]))
+        out.append("　%s %s" % (x["d"][5:].replace("-", "/"), x["title"].rsplit(" - ", 1)[0]))
     return out
 
 
@@ -220,6 +222,14 @@ def main():
             L.append(odds.run(dict(s, dates=data["dates"]), None))
         except Exception as e:
             print("情境機率失敗，略過：", type(e).__name__)
+        try:  # 急跌警示（2026-12-12 審查：0050 五天跌 10% 以上時，全市場有 38～46% 的股票隔天跌超過 5%，平常只有 6%；上面的情境機率沒把這個算進去）
+            etf = next((x for x in data["stocks"] if str(x["id"]) == "0050"), None)
+            if etf and len(etf["c"]) > 6:
+                r5 = (etf["c"][-1] / etf["c"][-6] - 1) * 100
+                if r5 <= -6:
+                    L.append("⚠️ 急跌警示：0050 近 5 天跌 %.1f%%。歷史上這種時候全市場%s隔天跌超過 5%%（平常約 6%%）；上面的「隔天跌幾％」機率會偏低，下單量減半、不要追、掛單不要在開盤前。" % (-r5, "約 4 成股票" if r5 <= -10 else "有明顯更多股票"))
+        except Exception as e:
+            print("急跌警示失敗，略過：", type(e).__name__)
         nl = news_lines(s, 10 if "--deep" in sys.argv else 5)
         if nl:
             L.append("・最近新聞：\n" + "\n".join(nl))

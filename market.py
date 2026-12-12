@@ -50,6 +50,66 @@ def keep_id(code):
     return (len(code) == 4 and code.isdigit() and not code.startswith("0")) or (code.startswith("00") and 4 <= len(code) <= 6)
 
 
+def inst_cols(fields, rows):
+    """法人欄位位置（不靠固定索引：證交所／櫃買 2017-12 前後的欄位順序不同，2026-12-12 審查發現 2014～2017 年投信欄抓成別的欄位）
+    做法：找出所有「買賣超」欄；任選三欄，若外資＋投信＋自營商三者相加剛好等於最後一欄「三大法人買賣超」（多數列成立），就是對的組合；
+    依欄位順序（外資、投信、自營商）回傳 (外資欄, 投信欄)。上市新格式另有「外資自營商」欄，外資要加上它（回傳第三個值）。找不到回傳 None"""
+    import itertools
+    idx = [i for i, f in enumerate(fields or []) if "買賣超" in str(f) and "三大法人" not in str(f)]
+    last = len(fields) - 1 if fields and "三大法人" in str(fields[-1]) else None
+    if last is None or not rows:
+        return None
+    sample = rows[:400]
+    best, ratio = None, 0.0
+    for a, b, c in itertools.combinations(idx, 3):
+        ok = n = 0
+        for r in sample:
+            if len(r) <= last:
+                continue
+            x, y, z, w = (num(r[a]), num(r[b]), num(r[c]), num(r[last]))
+            if None in (x, y, z, w):
+                continue
+            n += 1
+            ok += abs(x + y + z - w) <= 1000
+        if n >= 20 and ok / n > ratio:
+            best, ratio = (a, b, c), ok / n
+    return best if ratio >= 0.9 else None
+
+
+def parse_t86(t):
+    """證交所 T86 → {代號: (外資張, 投信張)}；用欄名找（舊版：外資買賣超股數、投信買賣超股數；新版：外陸資（不含外資自營商）＋外資自營商、投信）
+    欄名對不上時，用「外資＋投信＋自營商＝三大法人」驗證挑欄；仍找不到回傳 {}（寧可沒有資料，也不要錯位）"""
+    f, data = t.get("fields") or [], t.get("data") or []
+    fi_i = next((i for i, x in enumerate(f) if "外" in x and "買賣超" in x and not x.startswith("外資自營商")), None)
+    fd_i = next((i for i, x in enumerate(f) if x.startswith("外資自營商") and "買賣超" in x), None)
+    it_i = next((i for i, x in enumerate(f) if "投信" in x and "買賣超" in x), None)
+    if fi_i is None or it_i is None:
+        tri = inst_cols(f, data)
+        if not tri:
+            return {}
+        fi_i, it_i, fd_i = tri[0], tri[1], None
+    out = {}
+    for r in data:
+        if len(r) <= max(fi_i, it_i, fd_i or 0):
+            continue
+        fd = (num(r[fd_i]) or 0) if fd_i is not None else 0
+        out[str(r[0]).strip()] = (round(((num(r[fi_i]) or 0) + fd) / 1000), round((num(r[it_i]) or 0) / 1000))
+    return out
+
+
+def parse_otc_inst(tab):
+    """櫃買三大法人表 → {代號: (外資張, 投信張)}；欄名全部叫「買賣超股數」，用「外資＋投信＋自營商＝三大法人」驗證挑欄"""
+    f, data = tab.get("fields") or [], tab.get("data") or []
+    tri = inst_cols(f, data)
+    if not tri:
+        return {}
+    out = {}
+    for r in data:
+        if len(r) > tri[1]:
+            out[str(r[0]).strip()] = (round((num(r[tri[0]]) or 0) / 1000), round((num(r[tri[1]]) or 0) / 1000))
+    return out
+
+
 def fetch_day(d):
     """一天的全市場資料；休市回傳 None。回傳 ({代號: [o,h,l,c,v,fi,it]}, {代號: (名稱, 市場)})"""
     ymd, roc = d.strftime("%Y%m%d"), "%d/%02d/%02d" % (d.year - 1911, d.month, d.day)
@@ -69,11 +129,9 @@ def fetch_day(d):
         names[code] = (r[1].strip(), "上市")
     time.sleep(3)
     t = get("https://www.twse.com.tw/rwd/zh/fund/T86?date=%s&selectType=ALLBUT0999&response=json" % ymd)
-    for r in t.get("data") or []:  # [4] 外陸資買賣超（不含外資自營商）、[7] 外資自營商買賣超、[10] 投信買賣超（股）
-        code = r[0].strip()
+    for code, (fi, it) in parse_t86(t).items():
         if code in rows:
-            rows[code][5] = round(((num(r[4]) or 0) + (num(r[7]) or 0)) / 1000)
-            rows[code][6] = round((num(r[10]) or 0) / 1000)
+            rows[code][5], rows[code][6] = fi, it
     time.sleep(3)
     try:
         otc = fetch_otc(d)
@@ -155,11 +213,9 @@ def fetch_otc(d):
     time.sleep(3)
     oi = get("https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&se=EW&t=D&d=%s&o=json" % roc)
     it = next((x for x in (oi.get("tables") or []) if (x.get("fields") or [None])[0] == "代號"), None)
-    for r in (it or {}).get("data") or []:  # [10] 外資及陸資合計買賣超、[13] 投信買賣超（股）
-        code = r[0].strip()
-        if code in rows and len(r) > 13:
-            rows[code][5] = round((num(r[10]) or 0) / 1000)
-            rows[code][6] = round((num(r[13]) or 0) / 1000)
+    for code, (fi, ins) in parse_otc_inst(it or {}).items():
+        if code in rows:
+            rows[code][5], rows[code][6] = fi, ins
     time.sleep(3)
     return rows, names
 
