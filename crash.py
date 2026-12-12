@@ -675,6 +675,55 @@ def morning_star(data, reg=None, min_vol=500, top=8):
     return "\n".join(L)
 
 
+def weak_dip(data, reg=None, min_vol=500, top=8):
+    """大盤急跌日買年線下 20% 以上的弱勢股（2026-12-11 使用者說「先小額試用，不好就刪」；出處：錢線 12/11 博傑「年線負乖離 20% 以上的領先破底」，回測反過來）
+    條件（跟回測一模一樣）：0050 五日跌 6% 以上的那天，個股收盤在年線（240 日均線）下 20% 以上、均量 500 張以上；同一檔 5 天內只算第一次
+    買法：隔天開盤買、停損 −12%、漲 10% 先賣一半（剩下停損拉到成本）、從最高點回落 10% 賣、最多 40 天；先小額：單檔不超過資金 5%、全部加起來不超過 20%
+    回測（2014～2026 全市場 2,598 檔含已下市；research/tv_20261211_bt.py ②）：3,529 筆勝率 78%、平均 +8.6%；年線上的強勢股 64%、+2.7%
+      注意：事件集中在 21 個急跌月份，每月平均為正的月份只有 15／21（不是獨立的 3,529 次）；大盤急跌時風險最大，所以先小額"""
+    D, S = data["dates"], data["stocks"]
+    t = len(D) - 1
+    m = next((x["c"] for x in S if x["id"] == "0050"), None)
+    if not m or t < 260 or not (m[t] and m[t - 5]) or r5(m, t) > TRIG:
+        return ""
+    warn, rwhy = reg if reg is not None else (None, "")
+    ma = lambda c, k, i: sum(c[i - k + 1:i + 1]) / k
+
+    def weak(x, u):
+        c, v = x["c"], x["v"]
+        try:
+            if not all(c[u - 239:u + 1]) or sum(v[u - 20:u]) / 20 < min_vol:
+                return None
+            return c[u] / ma(c, 240, u) - 1 if c[u] < ma(c, 240, u) * 0.8 else None
+        except (IndexError, TypeError):
+            return None
+
+    hits = []
+    for x in S:
+        if x["id"].startswith("00"):
+            continue
+        d = weak(x, t)
+        if d is None:
+            continue
+        # 0050 前幾天也急跌、這檔前幾天已經符合的，不重複列（回測同一檔 5 天內只算第一次）
+        if any(m[u] and m[u - 5] and r5(m, u) <= TRIG and weak(x, u) is not None for u in range(t - 5, t)):
+            continue
+        hits.append((d, x))
+    if not hits:
+        return ""
+    nd = next_day(D[t])
+    L = ["🩹 急跌日弱勢股抄底（0050 五日跌 %.0f%%；試用中，先小額，不好就刪）：%d 檔收盤在年線下 20%% 以上" % (r5(m, t) * 100, len(hits))]
+    if warn:
+        L.append("⚠️ 系統性衰退警訊（%s）：空頭年反彈較不可靠，更要小量" % rwhy)
+    for d, x in sorted(hits, key=lambda z: z[0])[:top]:
+        c = x["c"]
+        L.append("・%s %s 收 %s（離年線 %+.0f%%）➜ %s 開盤買，掛 %s 以下（開盤大漲 3%% 以上不追），停損 %s（−12%%），漲到 %s（+10%%）先賣一半" % (
+            x["id"], x["name"], exits.px(c[t]), d * 100, nd, tick(c[t] * 1.02), tick(c[t] * 0.88), tick(c[t] * 1.10)))
+    L.append("規則：大盤急跌那天，跌到年線下 20% 以上的股票，回測（2014～2026 全市場含已下市）勝率 78%、平均 +8.6%，但事件集中在少數急跌月份；"
+             "單檔不超過資金 5%、全部不超過 20%。賣法：停損 −12%，漲 10% 先賣一半、剩下停損拉到成本、從最高點回落 10% 賣，最多抱 40 天。")
+    return "\n".join(L)
+
+
 def handoff(data, min_vol=500, top=8):
     """大盤跌深時的兩份名單（2026-11-26 使用者同意；出處：理財達人秀 11/23 林漢偉、陳威良）
     ① 斷頭後法人接手：0050 離 60 日高點 −10% 以上時，融資 3 天減 10% 以上＋外資投信 3 天合計買超
