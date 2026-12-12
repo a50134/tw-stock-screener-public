@@ -81,6 +81,11 @@ def holdings(cfg):
     for sid, v in ((oc.get("holds_plan") if isinstance(oc, dict) else None) or {}).items():  # 你自己決定的賣法 {代號: {sell: [低, 高], stop: 價格}}
         if str(sid) in H:
             H[str(sid)]["plan"] = v
+    rk = cfg.get("risk") or {}
+    for sid, v in (rk.get("hold_policy") or {}).items():  # 2026-12-12 續抱政策（例：華新循環股，不因價格自動停損，只提醒重新評估）
+        if str(sid) in H:
+            H[str(sid)]["policy"] = v
+            H[str(sid)]["cap"] = float(rk.get("capital") or 0)
     return {k: v for k, v in H.items() if v["qty"] > 0}
 
 
@@ -95,18 +100,22 @@ def check(s, dates, h, prof=None):
     peak = max(c[t0:t + 1])
     gain, pg = pct(c[t], E), pct(peak, E)
 
-    stop, why_stop = (tick(E - 2 * A0), "買進價 − 2 倍日波動（ATR %s）" % px(A0)) if 2 * A0 < E * 0.12 else (tick(E * 0.88), "買進價 −12%（波動大，最多賠 12%）")
-    if peak >= E + 2 * A0 and E > stop:
-        stop, why_stop = tick(E), "曾漲到 %s（%s），停損拉到買進價保本" % (px(peak), fmt(pg))
-    if pg >= 15 and peak - 2.5 * A > stop:
-        stop, why_stop = tick(peak - 2.5 * A), "移動停利：最高收盤 %s − 2.5 倍日波動" % px(peak)
+    # 2026-12-12 改成跟回測賣法一致：停損 −12%；漲 +10% 先賣一半，之後停損拉到成本、從最高收盤回落 10% 賣剩下的；最多抱 40 個交易日
+    # （以前是 2 倍日波動、保本、2.5 倍日波動移動停利，回測沒驗證過）
+    stop, why_stop = tick(E * 0.88), "買進價 −12%（回測賣法的停損）"
+    t1 = tick(E * 1.10)
+    if peak >= E * 1.10:
+        trail = tick(peak * 0.90)
+        if trail >= E:
+            stop, why_stop = trail, "已漲過 +10%%：從最高收盤 %s 回落 10%% 就賣剩下的（回測賣法）" % px(peak)
+        else:
+            stop, why_stop = tick(E), "已漲過 +10%，停損拉到買進價保本（回測賣法）"
     if h.get("stop") and h["stop"] > stop:  # 使用者自己設定的停損（sop_config.json 的 holds_stop），比規則高就用它
         stop, why_stop = tick(h["stop"]), "你設定的停損" + ("（成本價保本）" if abs(h["stop"] - E) < 0.01 else "")
-    t1 = tick(E + 3 * A0)
     a = max(0, t - 239)
     hi1y = max(s["h"][a:t + 1])
-    t2 = tick(hi1y) if hi1y > t1 * 1.02 else tick(E + 6 * A0)
-    why_t2 = "一年高點（套牢賣壓）" if hi1y > t1 * 1.02 else "買進價 + 6 倍日波動"
+    t2 = tick(E * 1.30)  # 回測賣法沒有第二目標，剩下的靠「回落 10%」出場；這裡只當參考價
+    why_t2 = "約 +30%（參考；實際靠從最高點回落 10% 出場）"
     up = h.get("plan") or {}  # 你自己決定的賣法優先：賣價區間、停損（取代規則的保本／移動停利）
     sz = [float(x) for x in (up.get("sell") or [])]
     if up.get("stop"):
@@ -118,11 +127,18 @@ def check(s, dates, h, prof=None):
         t1 = tick(hf)
 
     sell, trim, warn = [], [], []
-    if c[t] <= stop:
+    pol = h.get("policy")
+    if pol and h.get("cap") and (E - c[t]) * h["qty"] > 0.08 * h["cap"]:
+        warn.append("帳面虧損 %s 元，超過資金 8%%（%s 元），依你的續抱政策請重新評估" % ("{:,.0f}".format((E - c[t]) * h["qty"]), "{:,.0f}".format(0.08 * h["cap"])))
+    if pol and c[t] <= stop:  # 續抱政策：不因價格自動賣，只提醒重新評估
+        warn.append("收盤 %s 低於規則停損 %s，但你設定「%s」，不自動賣；請重新評估" % (px(c[t]), px(stop), (pol.get("mode") or "續抱")))
+    elif c[t] <= stop:
         sell.append("收盤 %s 跌破%s %s（%s）" % (px(c[t]), "停損" if stop < E else "保本／移動停利", px(stop), why_stop))
     m20, m20p, m60 = ma(c, 20, t), ma(c, 20, t - 5), ma(c, 60, t)
     if m60 and c[t] < m60 and held >= 5 and c[t0] >= m60 * 0.98:
-        sell.append("跌破季線 %s，中期趨勢轉弱" % px(m60))
+        warn.append("跌破季線 %s，中期趨勢轉弱（回測賣法沒有這條，只提醒不叫你賣）" % px(m60))
+    if held >= 40 and not sell and not h.get("policy"):
+        sell.append("已抱滿 %d 個交易日（回測賣法最多 40 天），到期賣出" % held)
     if hf and not h.get("sold") and c[t] >= hf and not (sz and c[t] >= sz[0]):
         trim.append("漲到你設定的 %s（收 %s），照計畫先賣一半%s" % (px(hf), px(c[t]), "，剩下的等 %s～%s 再賣" % (px(sz[0]), px(sz[-1])) if sz else ""))
     if sz:  # 你設定的賣價：先照你的計畫，其他規則只當提醒
@@ -134,8 +150,6 @@ def check(s, dates, h, prof=None):
         sell[:] = [x for x in sell if x.startswith(("收盤", "到你"))]
     elif peak >= t1 and not h.get("sold") and not hf:
         trim.append("已到第一目標 %s，建議先賣一半落袋，剩下的跌破 %s 再賣" % (px(t1), px(max(stop, tick(E)))))
-    if c[t] >= t2 and not sz:
-        trim.append("到第二目標 %s（%s），壓力大，可再賣一部分" % (px(t2), why_t2))
     import analysis
     z = analysis.cycle_zone(s, t)
     if z and z["zone"] == "high" and not sz:  # 循環股：低點買、高點賣（你有自己的賣價就照你的）
