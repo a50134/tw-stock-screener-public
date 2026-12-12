@@ -1,0 +1,22 @@
+name: 開盤前查處置股與重大訊息
+# 2026-12-12 使用者要求：週一開盤前查信邦 3023、藥華藥 6446、華新 1605 的重大訊息與處置股。只印結果，不寫入任何東西
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: 股票代號（空白分隔）
+        default: "3023 6446 1605"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python premarket_check.py ${{ inputs.ids }}
