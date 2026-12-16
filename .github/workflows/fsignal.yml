@@ -1,0 +1,29 @@
+name: 營收獲利訊號名單（每晚發 Discord）
+# 2026-12-16 使用者同意：把「同日訊號多＋放寬賣法」加進每晚報告。用 hist-data 全市場資料算 F 名單，只發 Discord（不佔 LINE 額度、不含持股）
+# 時間：hist.yml 台灣 21:23 會補當天行情，所以排在 22:10；資料日不是今天時，訊息裡會寫出來
+on:
+  schedule:
+    - cron: '10 14 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fsignal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TZ: Asia/Taipei
+      PYTHONIOENCODING: utf-8
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests numpy
+      - name: 取出全市場歷史
+        run: git fetch -q --depth 1 origin hist-data && git worktree add -q /tmp/h FETCH_HEAD
+      - name: 算名單
+        run: python research/fsignal.py /tmp/h/hist > fsignal.txt && cat fsignal.txt
+      - name: 發 Discord（只發 Discord）
+        run: python send_report.py --discord-only fsignal.txt
