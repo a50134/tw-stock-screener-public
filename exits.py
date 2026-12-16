@@ -100,22 +100,22 @@ def check(s, dates, h, prof=None):
     peak = max(c[t0:t + 1])
     gain, pg = pct(c[t], E), pct(peak, E)
 
-    # 2026-12-12 改成跟回測賣法一致：停損 −12%；漲 +10% 先賣一半，之後停損拉到成本、從最高收盤回落 10% 賣剩下的；最多抱 40 個交易日
+    # 2026-12-12 改成跟回測賣法一致：停損 −12%；漲 +10% 先賣一半，之後停損拉到成本、從最高收盤回落 15% 賣剩下的；最多抱 90 個交易日（2026-12-16 放寬）
     # （以前是 2 倍日波動、保本、2.5 倍日波動移動停利，回測沒驗證過）
     stop, why_stop = tick(E * 0.88), "買進價 −12%（回測賣法的停損）"
     t1 = tick(E * 1.10)
     if peak >= E * 1.10:
-        trail = tick(peak * 0.90)
+        trail = tick(peak * 0.85)
         if trail >= E:
-            stop, why_stop = trail, "已漲過 +10%%：從最高收盤 %s 回落 10%% 就賣剩下的（回測賣法）" % px(peak)
+            stop, why_stop = trail, "已漲過 +10%%：從最高收盤 %s 回落 15%% 就賣剩下的（回測的放寬賣法）" % px(peak)
         else:
             stop, why_stop = tick(E), "已漲過 +10%，停損拉到買進價保本（回測賣法）"
     if h.get("stop") and h["stop"] > stop:  # 使用者自己設定的停損（sop_config.json 的 holds_stop），比規則高就用它
         stop, why_stop = tick(h["stop"]), "你設定的停損" + ("（成本價保本）" if abs(h["stop"] - E) < 0.01 else "")
     a = max(0, t - 239)
     hi1y = max(s["h"][a:t + 1])
-    t2 = tick(E * 1.30)  # 回測賣法沒有第二目標，剩下的靠「回落 10%」出場；這裡只當參考價
-    why_t2 = "約 +30%（參考；實際靠從最高點回落 10% 出場）"
+    t2 = tick(E * 1.30)  # 回測賣法沒有第二目標，剩下的靠「回落 15%」出場；這裡只當參考價
+    why_t2 = "約 +30%（參考；實際靠從最高點回落 15% 出場）"
     up = h.get("plan") or {}  # 你自己決定的賣法優先：賣價區間、停損（取代規則的保本／移動停利）
     sz = [float(x) for x in (up.get("sell") or [])]
     if up.get("stop"):
@@ -137,8 +137,8 @@ def check(s, dates, h, prof=None):
     m20, m20p, m60 = ma(c, 20, t), ma(c, 20, t - 5), ma(c, 60, t)
     if m60 and c[t] < m60 and held >= 5 and c[t0] >= m60 * 0.98:
         warn.append("跌破季線 %s，中期趨勢轉弱（回測賣法沒有這條，只提醒不叫你賣）" % px(m60))
-    if held >= 40 and not sell and not h.get("policy"):
-        sell.append("已抱滿 %d 個交易日（回測賣法最多 40 天），到期賣出" % held)
+    if held >= 90 and not sell and not h.get("policy"):
+        sell.append("已抱滿 %d 個交易日（回測的放寬賣法最多 90 天），到期賣出" % held)
     if hf and not h.get("sold") and c[t] >= hf and not (sz and c[t] >= sz[0]):
         trim.append("漲到你設定的 %s（收 %s），照計畫先賣一半%s" % (px(hf), px(c[t]), "，剩下的等 %s～%s 再賣" % (px(sz[0]), px(sz[-1])) if sz else ""))
     if sz:  # 你設定的賣價：先照你的計畫，其他規則只當提醒
