@@ -156,14 +156,23 @@ def main():
     else:
         mood = "⚪ 今天不是出手日（同日只有 %d 檔，要 8 檔以上）：回測這種日子每筆平均只有約 +0.7%%，建議不買或只用很小的金額" % n
     L = ["📌 營收獲利訊號（F）名單｜資料日 %s" % d, mood]
+    J = {"date": d, "n": n, "dom": dom, "flag": "出手日" if (n >= 8 and 8 <= dom <= 23) else ("訊號多" if n >= 8 else "普通日"), "mood": mood[2:], "items": [], "dropped": [], "warn": []}
     m5 = B.MC[t] / B.MC[t - 5] - 1
+    J["m5"] = round(float(m5) * 100, 1)
     if m5 <= -0.06:  # 審查員：0050 五天跌 8% 以上時，F 跟同日隨機買差不多，沒有選股優勢
+        J["warn"].append("大盤急跌：0050 近 5 天 %+.1f%%。回測這種行情 F 沒有比隨機買好，「出手日」不是保證，買的話金額減半、09:30 後再下單。" % (m5 * 100))
         L.append("⚠️ 大盤急跌（0050 近 5 天 %+.1f%%）：這種行情回測 F 沒有比隨機買好，隔天下跌機率也比平常高；「出手日」不是保證，買的話金額減半、09:30 後再下單。" % (m5 * 100))
     bad, miss = risk_lists()
     ind = industries()
     hist_codes = [B.CODES[j] for j in cand]
     kept = [j for j in cand if B.CODES[j] not in bad]
     dropped = [(B.CODES[j], bad[B.CODES[j]]) for j in cand if B.CODES[j] in bad]
+    J["dropped"] = [{"code": c, "name": (names.get(c) or ["?"])[0], "why": k} for c, k in dropped]
+    J["kept_n"] = len(kept)
+    if miss:
+        J["warn"].append("這些風險名單這次沒抓到（沒查到，不代表沒事）：" + "、".join(miss))
+    if not ind:
+        J["warn"].append("產業別這次沒抓到，「同產業最多 4 檔」沒有套用。")
     if dropped:
         L.append("已排除處置／注意股：" + "、".join("%s %s（%s）" % (c, (names.get(c) or ["?"])[0], k) for c, k in dropped))
     if not ind:
@@ -188,6 +197,11 @@ def main():
             hi60 = np.nanmax(B.HI[max(0, t - 59):t + 1, j])
             stop = px * 0.88
             rr = (hi60 - px) / (px - stop) if hi60 > px else 0
+            ma20 = np.nanmean(C[t - 19:t + 1, j])
+            J["items"].append({"code": c, "name": (names.get(c) or ["?"])[0], "ind": IND_NAME.get(ind.get(c, ""), ""), "close": round(float(px), 2),
+                               "pct": round(float((px / C[t - 1, j] - 1) * 100), 1), "yoy": None if y is None else round(float(y)), "stop": round(float(stop), 2),
+                               "half": round(float(px * 1.10), 2), "hi60": round(float((hi60 / px - 1) * 100)), "rr": round(float(rr), 1),
+                               "ma20": round(float((px / ma20 - 1) * 100), 1), "d5": round(float((px / C[t - 5, j] - 1) * 100), 1)})
             L.append("・%s %s（%s）收 %.2f｜月營收年增 %s｜停損約 %.2f、漲到約 %.2f 先賣一半｜離 60 日高 %+.0f%%、報酬風險比約 %.1f（參考）" % (
                 c, (names.get(c) or ["?"])[0], IND_NAME.get(ind.get(c, ""), "產業?"), px, "%+.0f%%" % y if y is not None else "—", stop, px * 1.10,
                 (hi60 / px - 1) * 100, rr))
@@ -211,6 +225,7 @@ def main():
             if 0 <= (dd - today).days <= 14:
                 rows.append((dd, c, r.get("Name", ""), r.get("CashDividend", "")))
         if rows:
+            J["etf"] = [{"date": dd.strftime("%m/%d"), "code": c, "name": nm, "cash": str(cd).strip()} for dd, c, nm, cd in sorted(rows)[:15]]
             L.append("📅 近 14 天 ETF 除息預告（要領息，最後買進日是除息日的前一個交易日）：")
             for dd, c, nm, cd in sorted(rows)[:15]:
                 L.append("・%s 除息：%s %s｜每股配 %s 元" % (dd.strftime("%m/%d"), c, nm, cd))
@@ -222,11 +237,16 @@ def main():
             tr["picks"].append({"d": d, "flag": "出手日" if (n >= 8 and 8 <= dom <= 23) else "其他日", "n": n, "codes": [B.CODES[j] for j in kept]})
         json.dump(tr, open(TRACK, "w", encoding="utf-8"), ensure_ascii=False)
         ts = track_summary(tr)
+        J["track"] = ts
         if ts:
             L.append("📈 績效追蹤（每晚名單記下來，用放寬賣法追蹤，是事後真實結果；剛開始樣本少，先別下結論）：")
             L.extend(ts)
     except Exception as e:
         print("績效追蹤失敗：", e, file=sys.stderr)
+    try:
+        json.dump(J, open(os.environ.get("FJSON", "fsignal.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception as e:
+        print("輸出 JSON 失敗：", e, file=sys.stderr)
     print("\n".join(L))
 
 
