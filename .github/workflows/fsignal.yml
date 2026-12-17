@@ -1,12 +1,14 @@
 name: 營收獲利訊號名單（每晚發 Discord）
 # 2026-12-16 使用者同意：把「同日訊號多＋放寬賣法」加進每晚報告。用 hist-data 全市場資料算 F 名單，只發 Discord（不佔 LINE 額度、不含持股）
+# 2026-12-17 使用者要求參考台股戰情室：排除處置／注意股、同產業最多 4 檔、報酬風險比、績效追蹤（每晚名單存在 ftrack-data 分支，事後追蹤真實結果）、ETF 除息預告
 # 時間：hist.yml 台灣 21:23 會補當天行情，所以排在 22:10；資料日不是今天時，訊息裡會寫出來
 on:
   schedule:
     - cron: '10 14 * * *'
   workflow_dispatch:
+concurrency: ftrack-data
 permissions:
-  contents: read
+  contents: write
 jobs:
   fsignal:
     runs-on: ubuntu-latest
@@ -15,6 +17,7 @@ jobs:
       TZ: Asia/Taipei
       PYTHONIOENCODING: utf-8
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      FTRACK: /tmp/ft/ftrack.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,7 +26,19 @@ jobs:
       - run: pip install -q requests numpy
       - name: 取出全市場歷史
         run: git fetch -q --depth 1 origin hist-data && git worktree add -q /tmp/h FETCH_HEAD
+      - name: 取出績效追蹤記錄
+        run: |
+          mkdir -p /tmp/ft
+          git fetch -q --depth 1 origin ftrack-data && git show FETCH_HEAD:ftrack.json > /tmp/ft/ftrack.json || echo "還沒有追蹤記錄，今晚開始"
       - name: 算名單
         run: python research/fsignal.py /tmp/h/hist > fsignal.txt && cat fsignal.txt
       - name: 發 Discord（只發 Discord）
         run: python send_report.py --discord-only fsignal.txt
+      - name: 存回績效追蹤記錄
+        run: |
+          cd /tmp/ft
+          git init -q && git checkout -q -b ftrack-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ftrack.json && git commit -q -m "績效追蹤 $(date +%F)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:ftrack-data
