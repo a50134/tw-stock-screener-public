@@ -1,0 +1,117 @@
+<title>F 訊號戰情室</title>
+<meta name="claude:search" content="台股每晚選股名單頁：營收創新高加獲利成長的股票（F 訊號）、今天是不是適合出手的日子、停損與先賣一半價位、排除處置注意股、事後績效追蹤與 ETF 除息預告。類似台股戰情室。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* 版面：上方狀態列 → 警示 → 名單卡片格 → 追蹤／ETF 兩欄。紅漲綠跌（台股習慣）。色彩帶一點藍灰，重點色只用在「出手日」徽章與連結 */
+:root {
+  --bg: #f3f5f8; --panel: #ffffff; --ink: #172033; --muted: #5c6a82; --line: #dfe4ec;
+  --accent: #1d5fd1; --accent-bg: #e4edfc; --up: #d12f2f; --down: #178a52;
+  --good-bg: #e2f4ea; --good: #14663f; --warn-bg: #fff1d6; --warn: #8a5300; --bad-bg: #fde6e6; --bad: #a12222;
+  --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10151f; --panel: #181f2d; --ink: #e8edf6; --muted: #98a5bd; --line: #28324a;
+    --accent: #6ea2ff; --accent-bg: #1c2d52; --up: #ff7b7b; --down: #4fd69a;
+    --good-bg: #123325; --good: #6fe0a6; --warn-bg: #3a2a0c; --warn: #ffc462; --bad-bg: #3d1717; --bad: #ff9a9a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10151f; --panel: #181f2d; --ink: #e8edf6; --muted: #98a5bd; --line: #28324a;
+  --accent: #6ea2ff; --accent-bg: #1c2d52; --up: #ff7b7b; --down: #4fd69a;
+  --good-bg: #123325; --good: #6fe0a6; --warn-bg: #3a2a0c; --warn: #ffc462; --bad-bg: #3d1717; --bad: #ff9a9a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+main { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 1.5rem; margin: 0; letter-spacing: .02em; }
+h2 { font-size: 1.05rem; margin: 0 0 10px; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.sub { color: var(--muted); font-size: .85rem; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.status { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
+.badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: .95rem; }
+.badge.go { background: var(--good-bg); color: var(--good); }
+.badge.mid { background: var(--warn-bg); color: var(--warn); }
+.badge.no { background: var(--line); color: var(--muted); }
+.kv { display: flex; flex-direction: column; min-width: 0; }
+.kv b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.kv span { color: var(--muted); font-size: .8rem; }
+.mood { margin: 10px 0 0; }
+.alert { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 14px; }
+.alert.bad { background: var(--bad-bg); color: var(--bad); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.card .nm { font-weight: 700; font-size: 1.05rem; }
+.card .cd { color: var(--muted); font-size: .85rem; margin-left: 6px; }
+.tag { font-size: .75rem; background: var(--accent-bg); color: var(--accent); border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
+.px { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.up { color: var(--up); } .down { color: var(--down); }
+.lv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.lv div { background: var(--bg); border-radius: 6px; padding: 6px 2px; min-width: 0; }
+.lv small { display: block; color: var(--muted); font-size: .72rem; }
+.facts { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .85rem; display: flex; flex-direction: column; gap: 2px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+td, th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.scroll { overflow-x: auto; }
+.note { color: var(--muted); font-size: .8rem; }
+.sell { margin: 0; }
+.empty { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<main id="app">
+  <div class="top"><h1>F 訊號戰情室</h1><span class="sub" id="asof">讀取中…</span></div>
+  <div class="panel empty" id="loading">正在讀取今晚的名單…</div>
+</main>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+  function cls(v) { return v > 0 ? 'up' : v < 0 ? 'down' : ''; }
+  function sgn(v, d) { return (v > 0 ? '+' : '') + Number(v).toFixed(d == null ? 1 : d) + '%'; }
+  function render(J) {
+    document.getElementById('asof').textContent = '資料日 ' + J.date + '・每晚約 22:10 更新';
+    var b = J.flag === '出手日' ? ['go', '🟢 出手日'] : J.flag === '訊號多' ? ['mid', '🟡 訊號多'] : ['no', '⚪ 普通日'];
+    var h = '<section class="panel"><div class="status"><span class="badge ' + b[0] + '">' + esc(b[1].slice(2)) + '</span>' +
+      '<div class="kv"><b>' + J.n + ' 檔</b><span>今天符合 F 的檔數</span></div>' +
+      '<div class="kv"><b class="' + cls(J.m5) + '">' + sgn(J.m5) + '</b><span>0050 近 5 天</span></div>' +
+      '<div class="kv"><b>' + J.dom + ' 日</b><span>訊號日（8～23 日較佳）</span></div></div>' +
+      '<p class="mood">' + esc(J.mood) + '</p></section>';
+    (J.warn || []).forEach(function (w) { h += '<div class="alert ' + (/急跌/.test(w) ? '' : 'bad') + '">⚠️ ' + esc(w) + '</div>'; });
+    if ((J.dropped || []).length) h += '<div class="alert bad">已排除處置／注意股：' + J.dropped.map(function (x) { return esc(x.code + ' ' + x.name + '（' + x.why + '）'); }).join('、') + '</div>';
+    h += '<section><h2>名單（月營收年增由大到小，同產業最多 4 檔）</h2>';
+    if (!(J.items || []).length) h += '<div class="panel empty">今天沒有符合的股票。</div>';
+    else {
+      h += '<div class="cards">';
+      J.items.forEach(function (x) {
+        h += '<article class="card"><header><div><span class="nm">' + esc(x.name) + '</span><span class="cd">' + esc(x.code) + '</span></div>' + (x.ind ? '<span class="tag">' + esc(x.ind) + '</span>' : '') + '</header>' +
+          '<div><span class="px">' + x.close.toFixed(2) + '</span> <span class="' + cls(x.pct) + '">' + sgn(x.pct) + '</span></div>' +
+          '<div class="lv"><div><small>停損 −12%</small>' + x.stop.toFixed(2) + '</div><div><small>先賣 +10%</small>' + x.half.toFixed(2) + '</div><div><small>風險比*</small>' + x.rr.toFixed(1) + '</div></div>' +
+          '<ul class="facts"><li>月營收年增 ' + (x.yoy == null ? '—' : '<b class="' + cls(x.yoy) + '">' + sgn(x.yoy, 0) + '</b>') + '</li>' +
+          '<li>月線乖離 ' + sgn(x.ma20) + '・5 日 ' + sgn(x.d5) + '</li><li>離 60 日高 ' + sgn(x.hi60, 0) + '</li></ul></article>';
+      });
+      h += '</div><p class="note">*報酬風險比＝(60 日高−現價)÷(現價−停損)，只是參考，沒有回測驗證。名單排序也沒有驗證，只是方便閱讀。</p>';
+    }
+    h += '</section>';
+    h += '<div class="cols"><section class="panel"><h2>📈 績效追蹤</h2>';
+    if ((J.track || []).length) h += '<ul class="plain">' + J.track.map(function (t) { return '<li>' + esc(t.replace(/^・/, '')) + '</li>'; }).join('') + '</ul>';
+    else h += '<p class="empty">今天開始記錄，還沒有結果。</p>';
+    h += '<p class="note">每晚名單記下來，用放寬賣法事後追蹤，是真實的事後結果。已出場至少幾十筆之前，先別下結論。</p></section>';
+    h += '<section class="panel"><h2>📅 近 14 天 ETF 除息</h2>';
+    if ((J.etf || []).length) h += '<div class="scroll"><table><tbody>' + J.etf.map(function (e) { return '<tr><td>' + esc(e.date) + '</td><td>' + esc(e.code + ' ' + e.name) + '</td><td>' + esc(e.cash || '—') + ' 元</td></tr>'; }).join('') + '</tbody></table></div>';
+    else h += '<p class="empty">近期沒有 ETF 除息預告。</p>';
+    h += '<p class="note">最後買進日是除息日的前一個交易日。</p></section></div>';
+    h += '<section class="panel"><h2>賣法（回測的放寬賣法）</h2><p class="sell">停損 12%（收盤跌破，隔天開盤賣）；漲 10% 先賣一半、剩下停損拉到買進價；從最高收盤回落 15% 賣；最多抱 90 個交易日。隔天開盤買，同一天要買好幾檔就分散小額。</p>' +
+      '<p class="note">回測：2014～2026，2,598 檔（含 234 檔已下市），均量 500 張以上，已扣成本。同日 F 訊號 8 檔以上且訊號日在月內 8～23 日：勝率約 67%、每筆平均約 +4%；其他日子明顯較差。大盤急跌時 F 沒有優勢。事件集中在少數日子，實際下單會再低一些。本頁是個人研究整理，不是投資建議。</p></section>';
+    app.innerHTML = '<div class="top"><h1>F 訊號戰情室</h1><span class="sub" id="asof">' + esc('資料日 ' + J.date + '・每晚約 22:10 更新') + '</span></div>' + h;
+  }
+  fetch('f.json?' + Date.now()).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(render).catch(function () {
+    document.getElementById('loading').textContent = '讀不到今晚的名單，請稍後再試。';
+  });
+})();
+</script>
