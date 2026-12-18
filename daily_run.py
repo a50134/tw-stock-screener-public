@@ -565,20 +565,27 @@ def main():
         ex_pub = ex_priv = None
         try:  # LINE 不能傳檔案：推薦總表與原因放圖片、Word 放「打開完整報告」按鈕（檔案在 Discord，約 24 小時內有效）
             links = json.load(open(lp, encoding="utf-8")) if os.path.exists(lp) else {}
-            def button(url, title, label="打開完整報告", note="全部股票的詳細說明與買賣建議（Word 檔，24 小時內有效，記得存到手機）"):
+            fboard = ""  # F 訊號戰情室網址：使用者在 Claude 分享選單打開「有連結的人可檢視」後，把網址存進 fboard_share.txt 才會出現在 LINE 按鈕（2026-12-18）
+            try:
+                fboard = open(os.path.join(DIR, "fboard_share.txt"), encoding="utf-8").read().strip()
+            except OSError:
+                pass
+
+            def button(url, title, label="打開完整報告", note="全部股票的詳細說明與買賣建議（Word 檔，24 小時內有效，記得存到手機）", with_f=False):
                 if len(url) > 1000:
                     return None
                 return {"type": "flex", "altText": title, "contents": {"type": "bubble",
                         "body": {"type": "box", "layout": "vertical", "contents": [
                             {"type": "text", "text": title, "weight": "bold", "size": "md", "wrap": True},
                             {"type": "text", "text": note, "size": "sm", "color": "#666666", "wrap": True}]},
-                        "footer": {"type": "box", "layout": "vertical", "contents": [
-                            {"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": label, "uri": url}}]}}}
+                        "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": [
+                            {"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": label, "uri": url}}] +
+                            ([{"type": "button", "style": "secondary", "action": {"type": "uri", "label": "F 訊號戰情室（每晚更新）", "uri": fboard}}] if with_f and fboard.startswith("https://") else [])}}}
             pics = [{"type": "image", "originalContentUrl": links[os.path.basename(x)], "previewImageUrl": links[os.path.basename(x)]}
                     for x in imgs if os.path.basename(x) in links][:4]
             pub = next((u for n, u in links.items() if "分享版" in n and n.endswith(".docx")), None)
             mine = next((u for n, u in links.items() if n.endswith(".docx") and "分享版" not in n), None)
-            ex_pub = pics + [b for b in [pub and button(pub, "📄 完整報告（%s）" % expect)] if b]
+            ex_pub = pics + [b for b in [pub and button(pub, "📄 完整報告（%s）" % expect, with_f=True)] if b]
             ex_priv = [b for b in [mine and button(mine, "📄 你的完整報告（含持股）")] if b]
             for name, ex in (("line_extra.json", ex_pub), ("line_extra_private.json", ex_priv)):
                 with open(os.path.join(DIR, name), "w", encoding="utf-8") as f:
