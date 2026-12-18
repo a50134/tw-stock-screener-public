@@ -47,28 +47,56 @@ TIPS = [
 ]
 
 
-def bars5(sym, day):
-    """抓今天的 5 分 K：[(分鐘, 開, 高, 低, 收, 量)]，09:00～13:25"""
+RANGE = "5d"      # --seed 時用 60d
+_CACHE = {}
+
+
+def series(sym):
+    """一次抓這檔最近 5 天（--seed 為 60 天）的 5 分 K：{日期: [(分鐘, 開, 高, 低, 收, 量)]}，09:00～13:25；有記憶，同一檔只抓一次"""
+    if sym in _CACHE:
+        return _CACHE[sym]
+    out = {}
     for k, host in enumerate(("query1", "query2", "query1")):
         try:
-            r = requests.get("https://%s.finance.yahoo.com/v8/finance/chart/%s?range=5d&interval=5m" % (host, sym), headers=UA, timeout=30)
+            r = requests.get("https://%s.finance.yahoo.com/v8/finance/chart/%s?range=%s&interval=5m" % (host, sym, RANGE), headers=UA, timeout=30)
             r.raise_for_status()
             res = r.json()["chart"]["result"][0]
             off = res["meta"].get("gmtoffset", 28800)
             q = res["indicators"]["quote"][0]
-            B = []
             for i, ts in enumerate(res.get("timestamp") or []):
                 o, h, l, c, v = (q[x][i] for x in ("open", "high", "low", "close", "volume"))
                 if None in (o, h, l, c):
                     continue
                 t = dt.datetime.utcfromtimestamp(ts + off)
                 m = t.hour * 60 + t.minute
-                if t.strftime("%Y-%m-%d") == day and 540 <= m <= 805:
-                    B.append((m, o, h, l, c, v or 0))
-            return sorted(B)
+                if 540 <= m <= 805:
+                    out.setdefault(t.strftime("%Y-%m-%d"), []).append((m, o, h, l, c, v or 0))
+            out = {d: sorted(b) for d, b in out.items()}
+            break
         except Exception:
             time.sleep(1 + 2 * k)
-    return []
+    _CACHE[sym] = out
+    return out
+
+
+def bars5(sym, day):
+    return series(sym).get(day, [])
+
+
+def prev_close(sym, day, pc_data):
+    """昨收：優先用 5 分 K 序列裡前一個交易日的最後一根收盤；沒有再用 data.json"""
+    s = series(sym)
+    ds = sorted(d for d in s if d < day and len(s[d]) >= 50)
+    if ds:
+        return s[ds[-1]][-1][4]
+    return pc_data
+
+
+def trading_days_needed(log):
+    """用 2330 的 5 分 K 找出「完整的交易日」，只處理還沒記錄過的（以前用 today() 當日期，排程被延遲到半夜或週末就整天漏掉，2026-12-18 修正）"""
+    s = series("2330.TW")
+    done = {t.get("date") for t in log}
+    return [d for d in sorted(s) if len(s[d]) >= 50 and d not in done]
 
 
 def hm(m):
@@ -96,7 +124,7 @@ def scan(day, U, prev):
         B = bars5(sid + (".TWO" if x.get("mkt") == "tpex" else ".TW"), day)
         if len(B) < 50:
             continue
-        pc = prev.get(sid)
+        pc = prev_close(sid + (".TWO" if x.get("mkt") == "tpex" else ".TW"), day, prev.get(sid))
         first = [b for b in B if b[0] < 555]
         if not pc or len(first) < 3:
             continue
@@ -136,11 +164,13 @@ def scan(day, U, prev):
     return trades
 
 
-def report(day, trades, log, ndays=0):
+def report(day, trades, log, ndays=0, backfill=0):
     L = ["🧪 模擬當沖紀錄｜%s（假想交易，沒有真的下單；只發給你）" % day]
     if not log:
         L += ["", "📘 這是什麼：每天收盤後，照兩個固定規則把今天重演一遍，記下「如果照規則做會怎樣」。累積 1～2 個月看真實成績，再決定要不要真的當沖。",
               "回測提醒：最近 60 天這兩個規則扣成本後平均每筆小賠（A −0.26%、B −0.19%），所以先模擬、不要真的下單。"]
+    if backfill:
+        L += ["", "（排程被延遲，另外補記了前面漏掉的 %d 個交易日，只記錄、沒有逐筆詳列；以前用「今天」的日期，排程拖到半夜或週末就整天漏掉，已修正）" % backfill]
     if not trades:
         L += ["", "今天沒有符合規則的交易（沒有爆量突破、也沒有跳空跌 3% 後收紅）。沒訊號就不做，也是紀律。"]
     else:
@@ -169,6 +199,16 @@ def report(day, trades, log, ndays=0):
                 L.append("📊 累計 %s：%d 筆、勝率 %.0f%%、平均每筆 %+.2f%%、合計 %s 元（%d 個交易日）" % (
                     rule, len(x), 100 * sum(t["ret"] > 0 for t in x) / len(x), 100 * stt.mean(t["ret"] for t in x),
                     "{:+,}".format(sum(t["pnl"] for t in x)), len({t["date"] for t in x})))
+        # 2026-12-18 檢討：逐筆平均會被「同一天一大堆股票」灌水（2026-11-20 大跌日 B 一天 17 筆），改看「每天」的結果
+        byday = {}
+        for t in allt:
+            byday.setdefault(t["date"], []).append(t)
+        dayret = [stt.mean(t["ret"] for t in v) for v in byday.values()]
+        big = [dd for dd, v in byday.items() if len(v) >= 8]
+        L.append("📅 以「每天」計：有訊號的 %d 天，平均每天 %+.2f%%、賺錢的天數 %d 天%s" % (
+            len(dayret), 100 * stt.mean(dayret), sum(1 for r in dayret if r > 0),
+            "；有 %d 天單日超過 8 筆（%s），那種天是整個市場一起動，不能當成多筆獨立的證據" % (len(big), "、".join(big[:3])) if big else ""))
+        L.append("　要真的做當沖，至少要「有訊號的天數 ≥ 60 天、每天平均為正（已扣成本）、不靠單一大跌日」，現在 %d 天，還不夠。" % len(dayret))
         if len(allt) < 30:
             L.append("　累積不到 30 筆，成績還不準，先繼續看。")
     days = ndays + 1
@@ -176,30 +216,56 @@ def report(day, trades, log, ndays=0):
     return "\n".join(L)
 
 
+def save_bars(day, U):
+    """把這天的 5 分 K 存起來（Yahoo 只保留 60 天，不存就沒了；累積 3 個月以上才有辦法做可靠的當沖回測）。BARS_DIR 有設才存"""
+    out = os.environ.get("BARS_DIR")
+    if not out:
+        return
+    import gzip
+    os.makedirs(out, exist_ok=True)
+    data = {}
+    for x in U:
+        sym = x["id"] + (".TWO" if x.get("mkt") == "tpex" else ".TW")
+        B = bars5(sym, day)
+        if len(B) >= 50:
+            data[x["id"]] = [list(b) for b in B]
+    if data:
+        with gzip.open(os.path.join(out, day + ".json.gz"), "wt", encoding="utf-8", compresslevel=9) as f:
+            json.dump(data, f, separators=(",", ":"))
+
+
 def main():
+    global RANGE
     path = next((a for a in sys.argv[1:] if a.endswith(".json")), "data.json")
-    day = sys.argv[sys.argv.index("--date") + 1] if "--date" in sys.argv else dt.date.today().isoformat()
     d = json.load(open(path, encoding="utf-8"))
     log = json.load(open(LOG, encoding="utf-8")) if os.path.exists(LOG) else []
-    if any(t.get("date") == day for t in log):
-        print("今天已記錄過，略過")
-        return
-    # 昨收：data.json 的最後一天要早於今天（每晚報告 20:00 才更新）
+    if "--seed" in sys.argv:  # 一次補最近 60 天（Yahoo 上限）：補記模擬紀錄＋存 5 分 K
+        RANGE = "60d"
     k = len(d["dates"]) - 1
-    while k > 0 and d["dates"][k] >= day:
-        k -= 1
-    prev = {s["id"]: s["c"][k] for s in d["stocks"] if s["c"] and s["c"][k]}
     U = [x for _, x in sorted(((float(x["shares"]) * x["c"][k], x) for x in d["stocks"]
                                if not x["id"].startswith("00") and x.get("shares") and x["c"][k]), key=lambda z: -z[0])[:100]]
-    probe = bars5("2330.TW", day)
-    if len(probe) < 50:
-        print("今天沒有完整的 5 分 K（休市或資料還沒好），略過")
+    if "--date" in sys.argv:
+        days = [sys.argv[sys.argv.index("--date") + 1]]
+        if any(t.get("date") == days[0] for t in log):
+            print("這天已記錄過，略過")
+            return
+    else:
+        days = trading_days_needed(log)
+    if not days:
+        print("沒有還沒記錄的完整交易日（休市或資料還沒好），略過")
         return
-    trades = scan(day, U, prev)
-    open(OUT, "w", encoding="utf-8").write(report(day, trades, [t for t in log if not t.get("empty")], len({t["date"] for t in log})))
-    log += trades or [{"date": day, "empty": True}]
+    done_trades = []
+    for day in days:
+        kk = max([i for i, x in enumerate(d["dates"]) if x < day] or [0])
+        prev = {s["id"]: s["c"][kk] for s in d["stocks"] if s["c"] and len(s["c"]) > kk and s["c"][kk]}
+        trades = scan(day, U, prev)
+        save_bars(day, U)
+        if day == days[-1]:  # 只對最後一天發報告，前面補記的天數只記錄
+            open(OUT, "w", encoding="utf-8").write(report(day, trades, [t for t in log if not t.get("empty")], len({t["date"] for t in log}), len(days) - 1))
+        log += trades or [{"date": day, "empty": True}]
+        done_trades += trades
     json.dump(log, open(LOG, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print("模擬當沖完成：%d 筆（明細只發 Discord，不印在公開紀錄）" % len(trades))
+    print("模擬當沖完成：補記 %d 天、共 %d 筆（明細只發 Discord，不印在公開紀錄）" % (len(days), len(done_trades)))
 
 
 if __name__ == "__main__":

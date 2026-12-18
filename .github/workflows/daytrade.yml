@@ -3,14 +3,21 @@ name: 模擬當沖紀錄
 # 每個交易日收盤後：照固定規則重演今天的 5 分 K，記下假想的當沖進出場（不下單），結果只發 Discord、存私人專案
 on:
   schedule:
-    - cron: '23 6 * * 1-5'   # 台灣 14:23（GitHub 排程常延遲；Yahoo 5 分 K 保留 60 天，晚一點跑也一樣）
+    - cron: '23 6 * * 1-6'   # 台灣 14:23（GitHub 排程常延遲；週六也跑一次補週五漏掉的。程式現在會自己找出「還沒記錄的完整交易日」，延遲到半夜也不會漏，2026-12-18 修正）
   workflow_dispatch:
     inputs:
       date:
-        description: '指定日期（YYYY-MM-DD，空白＝今天）'
+        description: '指定日期（YYYY-MM-DD，空白＝自動補還沒記錄的交易日）'
         required: false
         default: ''
+      seed:
+        description: '一次補最近 60 天（Yahoo 上限）：補記模擬紀錄＋存 5 分 K'
+        type: boolean
+        default: false
 
+permissions:
+  contents: write
+concurrency: bars5-data
 jobs:
   sim:
     runs-on: ubuntu-latest
@@ -20,6 +27,7 @@ jobs:
       PYTHONIOENCODING: utf-8
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+      BARS_DIR: /tmp/b5/bars5   # 每天的 5 分 K 存到 bars5-data 分支（累積 3 個月以上才能做可靠的當沖回測）
     steps:
       - uses: actions/checkout@v4
       - name: 取私人資料（模擬紀錄放在私人專案，不公開）
@@ -36,8 +44,12 @@ jobs:
       - name: 併入私人資料
         run: '[ -f priv/sop_config.json ] && python private_sync.py pull priv || echo "沒有私人資料"'
       - run: git fetch -q --depth 1 origin site-data && git show FETCH_HEAD:data.json > data.json
+      - name: 取出已存的 5 分 K
+        run: |
+          mkdir -p /tmp/b5
+          (git fetch -q --depth 1 origin bars5-data && git worktree add -q /tmp/b5/wt FETCH_HEAD && cp -r /tmp/b5/wt/bars5 /tmp/b5/ 2>/dev/null) || echo "還沒有 5 分 K 存檔，今天開始存"
       - name: 重演今天、記錄假想交易（明細不印在公開紀錄）
-        run: python daytrade_sim.py data.json ${{ inputs.date && format('--date {0}', inputs.date) || '' }}
+        run: python daytrade_sim.py data.json ${{ inputs.date && format('--date {0}', inputs.date) || '' }} ${{ inputs.seed && '--seed' || '' }}
       - name: 發 Discord（只發給你，不發 LINE）
         run: '[ -s report_daytrade.txt ] && python send_report.py report_daytrade.txt --discord-only || echo "今天沒有新的模擬紀錄"'
       - name: 存回私人專案
@@ -50,3 +62,11 @@ jobs:
           git add -A
           git commit -m "更新模擬當沖紀錄" || exit 0
           for i in 1 2 3; do git pull --rebase --autostash && git push && break || sleep 5; done
+      - name: 存 5 分 K（bars5-data 分支，只有行情、沒有持股）
+        run: |
+          [ -d /tmp/b5/bars5 ] || exit 0
+          cd /tmp/b5 && rm -rf wt .git && git init -q && git checkout -q -b bars5-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bars5 && git commit -q -m "5 分 K $(date +%F)" || exit 0
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:bars5-data
