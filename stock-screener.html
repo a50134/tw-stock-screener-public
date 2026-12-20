@@ -1698,7 +1698,9 @@ if(!S.v26){S.v26=1;if(!S.strategies.some(x=>x.id==='s27'))S.strategies.push({id:
 if(!S.v27){S.v27=1;if(!S.strategies.some(x=>x.id==='s28'))S.strategies.push({id:'s28',name:'帳上賺錢股（CGO）',mode:'all',k:2,conds:[C('cgoTop',{n:10,d:250}),C('cgo',{n:250,x:20}),C('nearHigh',{n:60,x:5}),C('avgVol',{n:20,x:500}),C('notFund')]})}
 S.watch=Array.isArray(S.watch)?S.watch:[];S.view='hit';S.sub=Array.isArray(S.sub)&&S.sub.length===2?S.sub:['fi','it'];S.bt=Object.assign({hold:20,tp:15,sl:8,ma:0,sig:0,fee:true},S.bt||{});S.plan=Object.assign({dn:1.5,up:0.3,stopAtr:1,stopPct:12,tgtPct:10,maxBias:8,lines:true,off:[],tn:3,nnS:10,nnW:8,nnTrend:false,nnMark:true},S.plan||{});S.kmain=S.kmain||'k';S.calc=Object.assign({cash:100000,risk:2,disc:10,odd:true},S.calc||{});S.sop=Object.assign({strat:'s1',min:60,gapMax:2,gapNo:5,gapDown:3,risk:'auto',px:{},pxDate:'',open:true,rules:{liq:{on:true,x:500},cheap:{on:true,x:10},downtrend:{on:true},revBad:{on:true,x:-10},loss:{on:true},sell:{on:true,x:2},news:{on:true},hot:{on:true,x:20}}},S.sop||{});
 if(!S.v28){S.v28=1;S.plan.stopPct=12;S.plan.tgtPct=20}
-if(!S.v29){S.v29=1;S.plan.tgtPct=10}  // 2026-12-04 使用者同意：漲 10% 先賣一半（剩下停損拉到成本、從最高點回落 10% 賣）  // 2026-12-02 使用者同意：停損 −12%、目標 +20%
+if(!S.v29){S.v29=1;S.plan.tgtPct=10}
+/* 2026-12-20 使用者決定：晚報「可買」改用營收獲利訊號 F（10 年全市場含已下市回測勝率約 6 成）；舊策略在 sop_config.json 的 skip 停掉 */
+if(!S.v30){S.v30=1;if(!S.strategies.some(x=>x.id==='s29'))S.strategies.push({id:'s29',name:'營收獲利訊號（F）',mode:'all',k:2,conds:[C('revHigh',{n:12}),C('revYoY',{n:1,x:20}),C('epsYoY',{x:20}),C('maAbove',{n:20}),C('avgVol',{n:20,x:500}),C('notFund')]})}  // 2026-12-04 使用者同意：漲 10% 先賣一半（剩下停損拉到成本、從最高點回落 10% 賣）  // 2026-12-02 使用者同意：停損 −12%、目標 +20%
 const save=()=>store.set(SK,S);
 const strat=()=>S.strategies.find(x=>x.id===S.cur)||S.strategies[0];
 
