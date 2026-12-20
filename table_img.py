@@ -100,6 +100,6 @@ def build(summary, date, risk, per=25, max_img=3):
         part = rows[i:i + per]
         n = i // per + 1
         title = "條件選股室｜%s 收盤總表%s" % (date, "（%d/%d）" % (n, (len(rows) + per - 1) // per) if len(rows) > per else "")
-        sub = "國際風險：%s｜第 %d～%d 檔（依建議與健檢分數排序）" % (risk, i + 1, i + len(part))
+        sub = "國際風險：%s｜第 %d～%d 檔（依建議排序）" % (risk, i + 1, i + len(part))
         outs.append(draw(part, title, sub, os.path.join(DIR, "總表_%s_%d.png" % (date, n))))
     return outs

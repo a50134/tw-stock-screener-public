@@ -139,6 +139,13 @@ def main():
     oc = cfg.get("orders") or {}
     olist = list((oc.get("list") if isinstance(oc, dict) else oc) or []) + list((cfg.get("state") or {}).get("orders") or [])
     ids += list(dict.fromkeys(str(o["id"]) for o in olist if str(o["id"]) not in ids))  # 模擬下單的股票一定要抓
+    try:  # 2026-12-20 晚報「可買」改用營收獲利訊號 F：前一晚 22:10 全市場 F 名單（ftrack-data 分支）一起抓，名單才不會只剩清單內的
+        import fpick
+        fx = [x for x in fpick.extra_ids(os.path.join(DIR, "ftrack_prev.json")) if x not in ids]
+        ids += fx
+        log("前一晚營收獲利訊號名單另外加抓 %d 檔" % len(fx))
+    except Exception as e:
+        log("前一晚營收獲利訊號名單讀取失敗，略過：", e)
     py = sys.executable.replace("pythonw.exe", "python.exe")  # 子程式用一般 python（在背景、不開視窗）
     try:
         rday = report_day()
@@ -215,6 +222,18 @@ def main():
         except Exception as e:
             log("財報健檢資料失敗，略過：", e)
         run(["node", "daily_report.js", "data.json", "sop_config.json"], timeout=900)
+        ld0 = lambda n, d=None: json.load(open(os.path.join(DIR, n), encoding="utf-8")) if os.path.exists(os.path.join(DIR, n)) else d
+        try:  # 2026-12-20 使用者決定：晚報「可買」改用營收獲利訊號 F（舊策略已在 sop_config.json 的 skip 停掉）
+            import fpick
+            pp = os.path.join(DIR, "sop_plan.json")
+            if os.path.exists(pp):
+                P = json.load(open(pp, encoding="utf-8"))
+                info = fpick.apply(P, ld0("data.json"))
+                json.dump(P, open(pp, "w", encoding="utf-8"), ensure_ascii=False)
+                log("營收獲利訊號 F：%d 檔（%s）；排除處置／注意股 %d 檔%s" % (info["n"], info["flag"], len(info["dropped"]),
+                    "；風險名單沒抓到：" + "、".join(info["miss"]) if info["miss"] else ""))
+        except Exception as e:
+            log("營收獲利訊號名單失敗，略過（照網頁名單）：", e)
         try:  # 大盤偏弱（國際風險高或 0050 跌破季線）時，只因量價突破入選的改成先觀望
             import analysis
             pp = os.path.join(DIR, "sop_plan.json")
@@ -225,7 +244,7 @@ def main():
                 n = analysis.guard_breakout(P, weak, dj)  # 只因跌破季線偏弱時，權值股（市值前 50）照常推薦
                 nc = analysis.guard_cycle(P, dj)  # 循環股在平均高點附近
                 nd, r5 = (0, analysis.drop5(dj)) if "guard_drop" in PAUSED else analysis.guard_drop(P, dj)  # 大盤急跌中（0050 5 天跌 3% 以上）：全部等止穩（暫停中）
-                nm = analysis.guard_ma20(P, dj)  # 0050 在月線下：全部等站回月線（2026-12-02 使用者同意）
+                nm = analysis.guard_ma20(P, dj)  # 0050 在月線下：部位減半（2026-12-20 使用者決定；原本 12-02 起是全部先觀望）
                 npz = 0
                 try:  # 模擬成績太差的策略自動暫停（2026-12-04 使用者同意）
                     import autosim
@@ -235,12 +254,17 @@ def main():
                         log("自動暫停策略 %d 個：%s" % (len(pz), "、".join("%s（%d 筆勝率 %d%%）" % (k, v[0], v[1] * 100) for k, v in pz.items())))
                 except Exception as e:
                     log("策略自動暫停失敗，略過：", e)
-                nl = analysis.limit_ok(P, dj)  # 「可買」只留前 8 檔（2026-12-04 使用者同意）
+                nl = analysis.limit_ok(P, dj)  # 「可買」只留前 8 檔（2026-12-04 使用者同意；2026-12-20 起依近 60 天波動由低到高）
                 ne = analysis.apply_exit(P)  # 停損 −12%、漲 10% 先賣一半（2026-12-04 使用者同意）
-                if n or nc or nd or nm or ne or npz or nl:
-                    json.dump(P, open(pp, "w", encoding="utf-8"), ensure_ascii=False)
-                log("大盤：%s；追強勢（量價突破／穩健動能）改先觀望 %d 檔（權值股照常）；循環股在高檔改先觀望 %d 檔；0050 5 天 %s，急跌改先觀望 %d 檔；0050 在月線下改先觀望 %d 檔；停損 −12%%、漲 10%% 先賣一半 改 %d 檔；自動暫停策略改觀望 %d 檔；可買只留前 8 檔、其餘改觀望 %d 檔" % (
+                json.dump(P, open(pp, "w", encoding="utf-8"), ensure_ascii=False)
+                log("大盤：%s；追強勢（量價突破／穩健動能）改先觀望 %d 檔（權值股照常）；循環股在高檔改先觀望 %d 檔；0050 5 天 %s，急跌改先觀望 %d 檔；0050 在月線下部位減半 %d 檔；停損 −12%%、漲 10%% 先賣一半 改 %d 檔；自動暫停策略改觀望 %d 檔；可買只留前 8 檔、其餘改觀望 %d 檔" % (
                     weak or "不弱", n, nc, "%+.1f%%" % (r5 * 100) if r5 is not None else "—", nd, nm, ne, npz, nl))
+                if P.get("fsig"):  # report_discord.txt 的名單段落換成 F（網頁產生的是網頁版本的篩選結果）
+                    rp = os.path.join(DIR, "report_discord.txt")
+                    old = open(rp, encoding="utf-8").read() if os.path.exists(rp) else ""
+                    head = old.split("\n策略：")[0].strip() if "\n策略：" in old else ""
+                    head = head or "📈 條件選股室｜%s 收盤｜國際風險：%s" % (P.get("date") or dj.get("asOf", ""), P.get("risk", "—"))
+                    open(rp, "w", encoding="utf-8").write((head + "\n\n" if head else "") + fpick.text(P) + "\n\n依固定規則計算的參考價位，不是投資建議。")
         except Exception as e:
             log("大盤偏弱檢查失敗，略過：", e)
         PRIV = "report_line_private.txt"  # 只給自己（發 Discord，不佔 LINE 額度）：持股、買賣紀錄；群發的 report_line.txt 不放持股
@@ -517,7 +541,12 @@ def main():
             drop_h = [r for r in allh if str(r.get("hold_why", "")).startswith("大盤急跌")]
             hold = [r for r in allh if not str(r.get("hold_why", "")).startswith(("循環股", "大盤急跌"))]
             cyc_h = [r for r in allh if str(r.get("hold_why", "")).startswith("循環股")]
-            notes = ["風險偏高（%s）：只因量價突破／穩健動能入選的 %d 檔先觀望（%s）" % (hold[0].get("hold_why", ""), len(hold), "、".join(r["name"] for r in hold[:12]))] if hold else []
+            import fpick
+            notes = ["先觀望（%s）：%s" % (why, "、".join(names)) for why, names in fpick.group_hold(hold)]
+            if P.get("half"):  # 0050 在月線下：部位減半（2026-12-20 使用者決定）
+                notes.insert(0, P["half"])
+            if (P.get("fsig") or {}).get("mood"):
+                notes.insert(0, "營收獲利訊號（F）：" + P["fsig"]["mood"][2:])
             if drop_h:
                 notes.insert(0, "%s：今晚名單 %d 檔都先不買（%s）" % (drop_h[0]["hold_why"], len(drop_h), "、".join(r["name"] for r in drop_h[:12])))
             if cyc_h:

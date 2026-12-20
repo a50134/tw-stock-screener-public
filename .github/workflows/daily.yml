@@ -67,6 +67,8 @@ jobs:
           git show FETCH_HEAD:insider_hist.json > insider_hist.json 2>/dev/null || { rm -f insider_hist.json; echo "還沒有內部人申報歷史，今晚開始累積"; }
           python market.py --days 10 || echo "全市場行情更新失敗，沿用上一份"
           (git fetch -q --depth 1 origin fin-data && git show FETCH_HEAD:fin_health.json > fin_health.json && (git show FETCH_HEAD:fin_div.json > fin_div.json || true)) || echo "還沒有財報健檢資料"
+      - name: 取前一晚全市場營收獲利訊號名單（晚報「可買」改用 F，2026-12-20；拿不到就只用原本清單）
+        run: git fetch -q --depth 1 origin ftrack-data && git show FETCH_HEAD:ftrack.json > ftrack_prev.json || { rm -f ftrack_prev.json; echo "沒有前一晚的 F 名單"; }
       - run: python daily_run.py ${{ inputs.force && '--force' || '' }} ${{ inputs.dry && '--dry-run' || '' }}
       - name: 保存隔天早上開盤檢查的名單
         if: success() && !inputs.dry

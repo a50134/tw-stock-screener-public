@@ -55,7 +55,8 @@ def plan(s, t, prof, row, cfg, data):
     c = s["c"][t]
     # 多策略共振的股票可以用到單一股票上限；只有 1 個策略選到的先用一半（查個股時 row 是 None，照上限）
     half = row is not None and not row.get("star")
-    lim_pos = cap * R["max_pos_pct"] / 100 * (0.5 if half else 1) - mine
+    size = float((row or {}).get("size") or 1)  # 大盤 0050 在月線下：部位減半（analysis.guard_ma20，2026-12-20 使用者決定）
+    lim_pos = cap * R["max_pos_pct"] / 100 * (0.5 if half else 1) * size - mine
     lim_ind = cap * R["max_ind_pct"] / 100 - ind_used - mine
     budget = max(0.0, min(lim_pos, lim_ind, cash))
     L = []
@@ -96,7 +97,7 @@ def plan(s, t, prof, row, cfg, data):
         stop = exits.tick(c * 0.88)  # 2026-12-12：預設停損改 12%（和回測的賣法一致；原本 8% 會讓張數算多、停損比建議價近）
     entry = row["hi"] if row and row.get("hi") else c
     per = max(entry - stop, entry * 0.01)
-    n_risk = int(cap * R["per_trade_pct"] / 100 / per)
+    n_risk = int(cap * R["per_trade_pct"] / 100 * size / per)
     n_cash = int(budget / entry)
     n = min(n_risk, n_cash)
     if n <= 0:
@@ -107,7 +108,7 @@ def plan(s, t, prof, row, cfg, data):
     info["risk_pct"] = loss / cap * 100
     L.append("　建議最多買 %s（約 %s 元，占資金 %.0f%%）；跌到停損 %s 約賠 %s 元（資金的 %.1f%%）%s" % (
         lots(n), "{:,.0f}".format(n * entry), n * entry / cap * 100, exits.px(stop), "{:,.0f}".format(loss), loss / cap * 100,
-        "；受「單一股票／產業上限」限制" if n_cash < n_risk else "；受「每筆最多賠 %d%%」限制" % R["per_trade_pct"]))
+        "；受「單一股票／產業上限」限制" if n_cash < n_risk else "；受「每筆最多賠 %d%%」限制" % R["per_trade_pct"]) + ("（大盤在月線下，已減半）" if size < 1 else ""))
     if n >= 1000 and n % 1000:
         L.append("　（整張 %s ＋零股 %d 股；零股用盤中零股下單）" % (lots(n // 1000 * 1000), n % 1000))
     return L, info
@@ -180,6 +181,8 @@ def nightly(data, cfg, plan_rows, profiles, weak=None, top=8):
         t = len(s["c"]) - 1
         sz, info = plan(s, t, profiles.get(r["id"]), r, cfg, data)
         L.append("・%s%s %s：%s" % (analysis.star(r), r["id"], r["name"], " ".join(x.strip() for x in sz[1:]) or "—"))
-    if weak:
+    if any(r.get("size") for r in rows[:top]):
+        L.append("大盤 0050 在月線下：上面的數量已經減半，保留現金。")
+    elif weak:
         L.append("大盤偏弱（%s）：建議只買上面數量的一半，保留現金。" % weak)
     return "\n".join(L)

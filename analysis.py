@@ -327,8 +327,8 @@ def star(r):
 
 
 def rank(r):
-    """排序：共振的排前面，再看健檢分數"""
-    return (-((r or {}).get("star") or 0), -((r or {}).get("score") or 0))
+    """排序：limit_ok 排好的名次（2026-12-20 起 F 名單依近 60 天波動由低到高）優先，再看共振、健檢分數"""
+    return ((r or {}).get("rank") or 99, -((r or {}).get("star") or 0), -((r or {}).get("score") or 0))
 
 
 def market_weak(plan, hist_path=None):
@@ -416,24 +416,29 @@ TOP_OK = 8  # 今晚「可買」最多幾檔（2026-12-04 使用者同意：名�
 
 
 def limit_ok(plan, data, n=None):
-    """「可買」只留前 n 檔：成長分數高的優先，再看多策略共振、健檢分數；其餘改先觀望。回傳改了幾檔
-    2026-12-04 模擬（33 天名單 151 筆）：只用健檢分數、共振排名，前 8 名跟其他的勝率差不多（25% vs 28%），分數沒有預測力，
-    所以改用 12 年回測有效的營收／EPS 成長排序"""
+    """「可買」只留前 n 檔，其餘改先觀望。回傳改了幾檔
+    2026-12-20 起「可買」只有營收獲利訊號 F（成長分數都是 2）：直接用近 60 天波動由低到高排（research/ma20_half_bt.py 的排序測試：
+    每晚全部 F 名單取波動最低 8 檔勝率 65%、平均 +3.15%，隨便挑 8 檔 61%、+2.69%，前段 2014～2020、後段 2021～2026 都比較好；
+    月營收年增最大 8 檔 59%、+1.98%，比隨便挑還差）。不是 F 的列（舊名單）照舊：成長分數→股價較穩→共振→健檢分數
+    2026-12-04 模擬（33 天名單 151 筆）：只用健檢分數、共振排名，前 8 名跟其他的勝率差不多（25% vs 28%），分數沒有預測力"""
     n = n or TOP_OK
     by = {x["id"]: x for x in (data or {}).get("stocks", [])}
     ok = [r for r in plan.get("rows", []) if r.get("state") == "ok" and not str(r.get("id", "")).startswith("00")]
     cut = lowvol_cut(data)
     for r in ok:
-        r["growth"] = growth_score(by[r["id"]]) if r.get("id") in by else 0
-        v = vol60(by[r["id"]]) if r.get("id") in by else None
+        s = by.get(r.get("id"))
+        r["growth"] = growth_score(s) if s else 0
+        v = vol60(s) if s else None
+        r["vol60"] = v
         r["lowvol"] = 1 if (cut and v and v <= cut) else 0
-    # 2026-12-05 使用者同意：成長分數相同時，股價近 60 天較穩（波動最低前 40%）的排前面
-    # （research/multifactor_bt.py：營收＋EPS 再加低波動 61%／+2.1%，原本 60%／+1.6%）
-    ok.sort(key=lambda r: (-r["growth"], -r["lowvol"], -((r or {}).get("star") or 0), -((r or {}).get("score") or 0)))
+    # 2026-12-05 使用者同意：成長分數相同時，股價近 60 天較穩（波動最低前 40%）的排前面；F 名單改用連續的波動值排（2026-12-20）
+    ok.sort(key=lambda r: (-r["growth"], -r["lowvol"], r["vol60"] if r["vol60"] is not None else 9, -((r or {}).get("star") or 0), -((r or {}).get("score") or 0)))
     k = 0
     for r in ok[n:]:
-        r["state"], r["hold_why"] = "hold", "今晚「可買」只留 %d 檔（營收／獲利成長、股價較穩、多策略共振、健檢分數最高的），這檔排在後面，等拉回或下次再看" % n
+        r["state"], r["hold_why"] = "hold", "今晚「可買」只留 %d 檔（近 60 天股價最穩的），這檔排在後面，下次再看" % n
         k += 1
+    for i, r in enumerate(ok[:n]):
+        r["rank"] = i + 1
     return k
 
 
@@ -522,19 +527,35 @@ def below_ma20(data):
     return c[-1] < m, c[-1], m
 
 
+HALF_MA20 = 0.5  # 0050 在月線下：建議部位乘上這個比例
+
+
 def guard_ma20(plan, data):
-    """大盤（0050）在月線下：今晚名單（ETF 除外）全部改成先觀望，等站回月線再買（2026-12-02 使用者同意）。回傳改了幾檔
-    回測（research/improve_bt.py，10 年全市場含下市）：營收創新高訊號只在 0050 月線上才買，勝率、平均報酬比不濾高 1～2 個百分點"""
+    """大盤（0050）在月線下：名單照常給「可買」，但建議部位減半，並在報告寫明原因（2026-12-20 使用者決定，取代 2026-12-02 的「全部先觀望」）。
+    回傳減半的檔數；plan["half"] 放報告要寫的一句話（大盤在月線上時清掉）
+    回測（research/ma20_half_bt.py，2014～2026 全市場含已下市、放寬賣法）：F 在 0050 月線下 2,497 筆勝率 62%、平均 +2.15%，
+    月線上 5,392 筆 63%、+2.77%（月線下略差、但一樣賺，12 年 10 年平均賺）；出手日月線下 64%／+2.62%、月線上 68%／+4.69%。
+    資金模擬（每筆 10%、最多 10 檔）出手日：全擋年化 +8.6%／最大回撤 −11%，減半 +9.8%／−14%，不擋 +10.8%／−18%"""
     low, c, m = below_ma20(data)
     if not low:
+        plan.pop("half", None)
         return 0
-    why = "大盤（0050 收 %s）在月線 %s 下，這時買勝率較低，等 0050 站回月線再買" % (px(c), px(m))
+    plan["half"] = "大盤（0050 收 %s）在月線 %s 下：名單照常可買，但每檔金額減半（大盤弱時 F 一樣賺，只是比大盤強時少賺、波動大）" % (px(c), px(m))
     n = 0
     for x in plan.get("rows", []):
-        if x.get("state") != "hold" and not str(x.get("id", "")).startswith("00"):
-            x["state"], x["hold_why"] = "hold", why
+        if x.get("state") == "ok" and not str(x.get("id", "")).startswith("00"):
+            x["size"] = HALF_MA20
             n += 1
     return n
+
+
+def advise_f(row):
+    """營收獲利訊號 F 的一行建議（2026-12-20 起晚報「可買」）"""
+    if row.get("state") == "hold":
+        return "⚪ 先觀望：%s（停損參考 %s）" % (row.get("hold_why") or "今晚先不買", px(row["stop"]))
+    half = "；大盤在月線下，金額減半" if row.get("size") == HALF_MA20 else ""
+    return "🟢 可買：下個交易日開盤買（開盤 %s 以上不追），收盤跌破 %s 停損（−12%%），漲到 %s（+10%%）先賣一半、剩下停損拉到買進價，從最高收盤回落 15%% 賣，最多抱 90 個交易日%s" % (
+        px(row["chase"] or row["hi"]), px(row["stop"]), px(row["t1"]), half)
 
 
 def advise(s, t, row=None):
@@ -556,6 +577,8 @@ def advise(s, t, row=None):
         base = advise(dict(s, id=""), t, row)  # 中間位置：照原本規則，再補上循環股價位
         return base + "｜循環股：最好等跌近平均低點 %s～%s 再買，漲到平均高點 %s 附近就賣%s" % (
             px(z["lo"]), px(tk(z["lo"] * 1.1)), px(z["hi"]), warn)
+    if row and row.get("f") and row.get("stop"):
+        return advise_f(row)
     if row and row.get("lo") and row.get("stop"):
         z = "%s～%s" % (px(row["lo"]), px(row["hi"]))
         tg = "，漲到 %s（+10%%）先賣一半、剩下停損拉到成本、從最高點回落 10%% 再賣" % px(row["t1"]) if row.get("t1") else ""
@@ -584,7 +607,11 @@ def block(s, f, prof, row=None, hold=None):
     sid, name = s["id"], s["name"]
     L = ["【%s %s】收 %s（今日 %s）" % (sid, name, px(f["close"]), fmt(f["chg1"]))]
     if row:
-        L.append("・入選策略：%s｜健檢 %s %s 分" % ("、".join(row.get("strategies") or []), row.get("grade"), row.get("score")))
+        hc = "｜健檢 %s %s 分" % (row.get("grade"), row.get("score")) if row.get("grade") else ""
+        L.append("・入選策略：%s%s" % ("、".join(row.get("strategies") or []), hc))
+        if row.get("f"):
+            L.append("・營收獲利訊號：月營收創 12 個月新高、年增 %s，最新一季 EPS 年增 20%% 以上，收盤站上月線；10 年全市場回測（含已下市）勝率約 6 成，"
+                     "大盤在月線下時平均較少（約 +2%%、月線上約 +2.8%%），所以那時金額減半" % ("%+.0f%%" % row["yoy"] if row.get("yoy") is not None else "20% 以上"))
         if "法人買超優勢" in (row.get("strategies") or []):
             L.append("・出場方式（法人買超優勢）：跌 8% 停損，或外資／投信連續賣超 2 週（10 天）再賣；沒出現就續抱，讓獲利跑（回測勝率約 36%，但賺的時候平均賺很多）")
         if (row.get("record") or {}).get("text"):

@@ -55,7 +55,13 @@ def build(data, cfg, plan, profiles, private=True):
     if rk:
         rl = rk.split("\n")
         R["sections"].append({"title": "🚀 飆股前兆", "intro": rl[1], "items": [], "bullets": [x.strip("・ ") for x in rl[3:] if x.strip()]})
-    for grp, title, intro in ((ok, "🟢 可買（依健檢分數排序）", "價格在參考買進區間內可以分批買，收盤跌破停損就出場；國際風險高時只買一半。"),
+    fs = plan.get("fsig") or {}
+    ok_title, ok_intro = ("🟢 可買（依健檢分數排序）", "價格在參考買進區間內可以分批買，收盤跌破停損就出場；國際風險高時只買一半。")
+    if fs:  # 2026-12-20 起「可買」只用營收獲利訊號 F
+        ok_title = "🟢 可買：營收獲利訊號（F，近 60 天股價最穩的排前面）"
+        ok_intro = "".join(x for x in (fs.get("mood", ""), "；" + plan["half"] if plan.get("half") else "",
+                                       "。隔天開盤買（開盤比今天收盤高 3% 以上不追）；停損 12%，漲 10% 先賣一半、剩下停損拉到買進價，從最高收盤回落 15% 賣，最多抱 90 個交易日。"))
+    for grp, title, intro in ((ok, ok_title, ok_intro),
                               (wait, "🟡 等拉回再買", "現在價格偏高，等跌回買進區間再買；不要追高。")):
         if grp:
             R["sections"].append({"title": title, "intro": intro, "bullets": [],

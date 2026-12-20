@@ -106,7 +106,7 @@ def table(d, y, rows, measure=False):
     h = (len(rows) + 1) * R + 70
     if measure:
         return h
-    d.text((PAD, y), "今晚全部名單（%d 檔，依建議與健檢分數排序；下面有每檔原因）" % len(rows), font=font(27, True), fill=C["head"])
+    d.text((PAD, y), "今晚全部名單（%d 檔，依建議排序，可買的近 60 天股價最穩排前面；下面有每檔原因）" % len(rows), font=font(27, True), fill=C["head"])
     y += 48
     d.rectangle([PAD, y, W - PAD, y + R], fill=C["head"])
     x = PAD
@@ -238,7 +238,7 @@ def build(plan, data, profiles, n_img=4, top_ok=8, top_wait=5, notes=None):
         im = Image.new("RGB", (W, H), "white")
         d = ImageDraw.Draw(im)
         d.text((PAD, 24), "條件選股室｜推薦與原因（%d/%d）" % (n, len(pages)), font=font(34, True), fill=C["head"])
-        d.text((PAD, 74), "%s 收盤｜國際風險：%s｜依建議與健檢分數排序" % (date, plan.get("risk", "—")), font=font(22), fill=C["sub"])
+        d.text((PAD, 74), "%s 收盤｜國際風險：%s｜營收獲利訊號（F），依建議排序" % (date, plan.get("risk", "—")), font=font(22), fill=C["sub"])
         y = 120
         for bh, fn in part:
             fn(d, y)
