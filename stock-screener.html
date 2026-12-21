@@ -146,6 +146,7 @@ tr.row.sel td{background:var(--accent-soft)}
 .ktool .field{padding:3px 6px}
 .ktool input[type=range]{flex:1 1 160px;min-width:120px;accent-color:var(--accent)}
 .khint{font-size:12px;color:var(--ink3)}
+.kmore{display:contents}
 .fin{max-height:none;margin:8px 14px 4px;border:1px solid var(--grid);border-radius:6px}
 .fin th{cursor:default}
 .fin td.pend{color:var(--ink3);font-style:italic}
@@ -366,6 +367,113 @@ td.wait{color:var(--amber)}
   .tbl-wrap{max-height:none}
   .asof input[type=range]{width:130px}
 }
+/* 2026-12-21 手機版面（使用者要求「手機也方便看」）：只在螢幕寬度 640px 以下生效，電腦版不受影響。
+   上方標題列不再固定在螢幕上（原本固定會吃掉手機三分之一畫面）；表格改成一檔一張卡片，不用左右滑；
+   按鈕、輸入框加大好點；個股頁把K線圖和交易計畫移到最上面。 */
+@media (max-width:640px){
+  body{font-size:15px}
+  .top{position:static}
+  .top-in{padding:10px 12px;gap:8px}
+  .brand{flex:1 1 100%;margin-right:0}
+  .brand h1{font-size:18px}
+  .qbox{display:contents}
+  .qbox input{flex:1 1 0;min-width:0;order:1;font-size:16px}
+  .qbox .btn.pri{order:1}
+  .qmsg{order:2;flex-basis:100%;white-space:normal}
+  .qmsg:empty{display:none}
+  .asof{order:2;flex:1 1 100%;gap:6px 8px;font-size:14px}
+  .asof input[type=range]{flex:1 1 110px;width:auto;min-width:0;order:1}
+  .asof label[for=hold],.asof #hold,.asof>span{order:2}
+  .asof .date{font-size:15px}
+  .qbox a.btn,#cardsBtn,#fBoardLink,#dataBtn{order:3;font-size:13px;padding:6px 9px;min-height:36px}
+  .btn{min-height:38px;padding:7px 12px;font-size:14px}
+  .btn.ghost{min-height:38px}
+  .seg button{padding:8px 12px;font-size:14px}
+  .field{min-height:38px;font-size:16px}
+  .ctext input,.ctext select{min-height:32px;font-size:15px}
+  .chip{padding:6px 12px;font-size:14px}
+  .cond input[type=checkbox]{width:20px;height:20px}
+  .wrap{padding-inline:8px;padding-block:10px 96px;gap:12px}
+  .right{gap:12px}
+  .panel-h{padding:10px 12px}
+  .panel-h h2{font-size:16px}
+  .stats{gap:8px 18px;padding:10px 12px}
+  .stat b{font-size:19px}
+  .pbar{padding:10px 12px 0}
+  .pbar input[type=date]{flex:1 1 0;min-width:0}
+  .pbar label{display:flex;align-items:center;gap:6px;flex:1 1 140px}
+  .pbar .seg{flex:1 1 100%;display:flex}
+  .pbar .seg button{flex:1}
+  .bt-form{padding:12px}
+  .hint,.hint2,.disc,.calc-note{font-size:13px}
+  .cmeta,.cgroup{font-size:12px}
+  .tabs button{padding:12px 0 14px;font-size:15px}
+  .demo-warn{font-size:13px;padding:8px 10px}
+
+  /* 表格 → 卡片（每列一張卡片、每格前面標欄位名稱；欄位名稱由程式自動補 data-label） */
+  table.mcard{display:block;font-size:14px}
+  table.mcard tbody{display:block}
+  table.mcard thead{display:none}
+  #tbl.mcard thead{display:block;position:sticky;top:0;z-index:2;background:var(--surface);border-bottom:1px solid var(--line)}
+  #tbl.mcard thead tr{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;scrollbar-width:none}
+  #tbl.mcard thead tr::before{content:'排序';flex:none;align-self:center;font-size:12px;color:var(--ink3)}
+  #tbl.mcard th{position:static;flex:none;border:1px solid var(--line);border-radius:14px;padding:4px 10px;font-size:13px;background:var(--surface)}
+  #tbl.mcard th.sorted{border-color:var(--accent);background:var(--accent-soft)}
+  table.mcard tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;gap:8px 10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  table.mcard td{display:block;position:static;padding:0;border:0;background:transparent!important;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:none;line-height:1.45}
+  table.mcard td::before{content:attr(data-label);display:block;font-family:var(--sans);font-size:12px;color:var(--ink3);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  table.mcard td[data-label="參考買進區間"],table.mcard td[data-label="說明"],table.mcard td[data-label="出場原因"]{grid-column:span 2}
+  table.mcard td:first-child{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;font-size:16px}
+  table.mcard td:first-child::before,table.mcard td[colspan]::before,table.mcard td:not([data-label])::before{content:none}
+  table.mcard td[colspan]{grid-column:1/-1;text-align:center}
+  table.mcard td.why{grid-column:1/-1;min-width:0;max-width:none;font-size:13px}
+  table.mcard tr.row.sel{background:var(--accent-soft)}
+  table.mcard tr.row:hover td{background:transparent}
+  table.mcard .star{font-size:20px;padding:0 4px 0 0}
+  #sopTbl.mcard td input{width:100%;min-height:38px;font-size:16px}
+  .tbl-wrap:has(table.mcard){overflow:visible;max-height:none}
+  #ordTbl.mcard td.why,#ordHold.mcard td.why{min-width:0}
+
+  /* 個股頁：K線圖放到最上面（股價下面），接著交易計畫，其他照原順序 */
+  #pDetail{display:flex;flex-direction:column}
+  #pDetail>*{order:6}
+  #pDetail>#dh{order:0}
+  #pDetail>.ktool{order:1}
+  #pDetail>#legend{order:2}
+  #pDetail>#cv{order:3}
+  #pDetail>#cv+.sub{order:4}
+  #pDetail>#plan{order:5}
+  .dh .nm{font-size:20px}
+  .dh .px{font-size:24px}
+  .dh .meta{font-size:13px}
+  .ktool{padding:10px 12px 0}
+  .ktool .seg{flex:1 1 100%;display:flex}
+  .ktool .seg button{flex:1}
+  .ktool #kPrev,.ktool #kNext{flex:1}
+  .kmore{display:flex;flex:1 1 100%;align-items:center;gap:8px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:6px;white-space:nowrap}
+  .kmore>*{flex:none}
+  .kmore #kRange{flex:none;width:150px;min-width:150px}
+  .kmore .field{min-height:36px;font-size:15px}
+  .calc,.news,.bk,.plan,.hc,.tri,.sop-body,.step,.macro,.export,.ord,.ai,.drawer-in{grid-template-columns:minmax(0,1fr)}
+  .legend{font-size:12px;padding:8px 12px 0}
+  .plan,.hc,.tri{padding:12px}
+  .plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plan-grid b{font-size:18px}
+  .hcdims{grid-template-columns:minmax(0,1fr)}
+  .calc,.pset,.rbox,.news,.bk{margin-inline:10px}
+  .calc-in label{flex:1 1 45%}
+  .calc-in .field,.calc-in .field.wide{width:auto;flex:1;min-width:0}
+  .nlist{max-height:none}
+  .nlist li{font-size:14px}
+  .sig-cols li{font-size:14px}
+  .ord-form .field,.ord-form #oId,.ord-form #oD,.ord-form #oN{width:auto;flex:1 1 90px;min-width:0}
+  .ord-form label{display:flex;align-items:center;gap:6px;flex:1 1 45%}
+  .sop-body{padding:10px;gap:12px}
+  .step{padding:10px}
+  .step h3 select{flex:1 1 100%;min-width:0;max-width:100%}
+  .mhead label{display:flex;align-items:center;gap:6px}
+  .cards{padding:0 8px 40px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -574,6 +682,7 @@ td.wait{color:var(--amber)}
         </div>
         <button class="btn" id="kPrev" type="button">◀ 往前</button>
         <button class="btn" id="kNext" type="button">往後 ▶</button>
+        <div class="kmore">
         <label for="kDate">跳到</label><input class="field num" type="date" id="kDate">
         <button class="btn ghost" id="kToT" type="button">看選股日</button>
         <button class="btn ghost" id="kLatest" type="button">最新</button>
@@ -581,6 +690,7 @@ td.wait{color:var(--amber)}
         <label><input type="checkbox" id="kBB"> 布林通道</label>
         <label for="kMain">主圖</label><select class="field" id="kMain"><option value="k">K線</option><option value="kh">K線＋HAMA</option><option value="hama">HAMA K線</option></select>
         <label for="sub1">副圖</label><select class="field" id="sub1"></select><select class="field" id="sub2" aria-label="副圖二"></select>
+        </div>
       </div>
       <div class="legend" id="legend"></div>
       <canvas class="cv" id="cv"></canvas>
@@ -2592,6 +2702,9 @@ let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{render
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',renderDetail);
 new MutationObserver(renderDetail).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 document.fonts&&document.fonts.ready.then(renderDetail);
+/* 手機卡片版：表格每一格補上欄位名稱（data-label），只有螢幕寬度 640px 以下的 CSS 會用到，電腦版照舊 */
+(()=>{try{const lab=t=>{const hs=[...t.querySelectorAll('thead th')].map(h=>h.textContent.replace(/\s*[↑↓]\s*$/,'').trim());t.querySelectorAll('tbody tr').forEach(tr=>{let i=0;[...tr.children].forEach(td=>{const n=+td.getAttribute('colspan')||1;if(n===1&&hs[i])td.dataset.label=hs[i];i+=n})})};
+  ['tbl','sopTbl','ordTbl','ordHold','btTbl'].forEach(id=>{const t=document.getElementById(id);if(!t)return;t.classList.add('mcard');lab(t);if(typeof MutationObserver==='function')new MutationObserver(()=>lab(t)).observe(t,{childList:true,subtree:true})})}catch(e){}})();
 })();
 </script>
 
