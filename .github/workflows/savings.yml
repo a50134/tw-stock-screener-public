@@ -1,0 +1,64 @@
+name: 存股月報（只發 Discord）
+
+# 每月 1 日台灣時間 10:17：上個月領息、接下來 60 天除息、填息、定期定額比較、債券 ETF 利率參考（savings.py）
+# 持股在私人專案，報告只發 Discord；執行紀錄不印內容。報告也存到私人專案 savings_latest.txt（Claude 可以讀）
+on:
+  schedule:
+    - cron: '17 2 1 * *'
+  workflow_dispatch:
+    inputs:
+      send:
+        description: '發到 Discord（不勾＝只存到私人專案，給 Claude 檢查用）'
+        type: boolean
+        default: true
+      month:
+        description: '月份 YYYY-MM（空白＝1～7 號跑上個月，其他日子跑這個月）'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency: savings-report
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Taipei
+      PYTHONIOENCODING: utf-8
+      FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 取私人資料（存股持股放在私人專案，不公開）
+        if: env.PRIVATE_REPO_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          repository: a50134/tw-stock-screener
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: priv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests
+      - name: 產生存股月報
+        run: |
+          [ -f priv/sop_config.json ] || { echo "沒有私人資料，略過"; exit 0; }
+          python private_sync.py pull priv > /dev/null
+          python savings.py ${{ inputs.month && format('--month {0}', inputs.month) || '' }}
+      - name: 發到 Discord
+        if: hashFiles('savings_latest.txt') != '' && (github.event_name == 'schedule' || inputs.send)
+        run: python -c "import os,send_report; u=os.environ.get('DISCORD_WEBHOOK_URL','').strip(); u and send_report.send_discord(u, open('savings_latest.txt',encoding='utf-8').read())"
+      - name: 存到私人專案 savings_latest.txt
+        if: hashFiles('savings_latest.txt') != ''
+        working-directory: priv
+        run: |
+          cp ../savings_latest.txt savings_latest.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add savings_latest.txt
+          git commit -q -m "存股月報" || exit 0
+          for i in 1 2 3; do git pull -q --rebase --autostash && git push -q && break || sleep 5; done
