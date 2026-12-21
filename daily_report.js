@@ -84,6 +84,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       await wait(200);
       if (!clip) { console.error('產生報告失敗：' + name); process.exit(3); }
       const n = +((clip.match(/最後 (\d+) 檔/) || [])[1] || 0);
+      if (id === '#exDc' && w.__SOP && !plan.date) {  // 2026-12-20：就算網頁策略沒選到股票，也要留日期與國際風險（晚報「可買」改由 fpick.py 算營收獲利訊號）
+        const sp = w.__SOP;
+        Object.assign(plan, { date: sp.date, risk: sp.risk, rescue: sp.rescue || '', gapMax: sp.gapMax, gapNo: sp.gapNo, gapDown: sp.gapDown });
+      }
       if (r.onlyIfHits && !n) continue;  // 例如作帳期以外或沒有符合，就不放這一段
       const sop = w.__SOP;
       if (id === '#exDc' && sop) {

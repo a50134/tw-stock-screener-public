@@ -11,6 +11,8 @@ def line(r):
     """一檔一行：代號 名稱 收盤｜建議｜策略"""
     z = "%s～%s" % (analysis.px(r["lo"]), analysis.px(r["hi"]))
     act = ("🟢 %s 可買" % z) if r.get("state") == "ok" else ("🟡 等跌到 %s" % z)
+    if r.get("f") and r.get("state") == "ok":  # 營收獲利訊號 F：隔天開盤買（2026-12-20 起）
+        act = "🟢 開盤買（%s 以上不追）%s" % (analysis.px(r.get("chase") or r["hi"]), "、金額減半" if r.get("size") else "")
     return "・%s%s %s %s｜%s，停損 %s%s｜%s" % (
         analysis.star(r), r["id"], r["name"], analysis.px(r["prev"]), act, analysis.px(r["stop"]),
         "，漲到 %s 先賣一半" % analysis.px(r["t1"]) if r.get("t1") else "", "、".join((r.get("strategies") or [])[:2]) + ("等" if len(r.get("strategies") or []) > 2 else "")) + (
@@ -31,8 +33,15 @@ def build(plan, data=None, profiles=None, cycle="", top_ok=8, top_wait=5, top_de
     if not rows and not cycle:
         return ""
     ok, wait, rest = pick(plan, top_ok, top_wait)
-    L = ["📈 條件選股室｜%s 收盤｜國際風險：%s%s" % (plan.get("date", ""), plan.get("risk", "—"), "｜🛡️ " + plan["rescue"] if plan.get("rescue") else ""),
-         "共 %d 檔入選，下面依健檢分數列出最值得看的（⭐＝近 5 天有 2 個以上策略都選到，排最前面）" % len(rows), ""]
+    fs = plan.get("fsig") or {}
+    L = ["📈 條件選股室｜%s 收盤｜國際風險：%s%s" % (plan.get("date", ""), plan.get("risk", "—"), "｜🛡️ " + plan["rescue"] if plan.get("rescue") else "")]
+    if fs:  # 2026-12-20 起「可買」只用營收獲利訊號 F
+        L += ["營收獲利訊號（F）共 %d 檔符合，可買只列近 60 天股價最穩的前幾檔" % len(rows), fs.get("mood", "")]
+        if plan.get("half"):
+            L.append("🟡 " + plan["half"])
+        L.append("")
+    else:
+        L += ["共 %d 檔入選，下面依健檢分數列出最值得看的（⭐＝近 5 天有 2 個以上策略都選到，排最前面）" % len(rows), ""]
     if ok:
         L.append("🟢 可買（前 %d 檔）" % len(ok))
         L += [line(r) for r in ok]
@@ -49,7 +58,9 @@ def build(plan, data=None, profiles=None, cycle="", top_ok=8, top_wait=5, top_de
         L += ["", "⚪ %s：今晚名單 %d 檔先不買，0050 5 天跌幅回到 3%% 以內、或跌深反彈訊號（站回 5 日線）出現再說（%s）" % (
             drop[0]["hold_why"], len(drop), "、".join(r["name"] for r in drop[:10]) + ("…" if len(drop) > 10 else ""))]
     if hold:
-        L += ["", "⚪ 風險偏高先觀望（%s）：只因量價突破／穩健動能入選的 %d 檔先不追（%s）" % (hold[0].get("hold_why", ""), len(hold), "、".join(r["name"] for r in hold[:10]) + ("…" if len(hold) > 10 else ""))]
+        import fpick
+        for why, names in fpick.group_hold(hold, 10):
+            L += ["", "⚪ 先觀望（%s）：%s" % (why, "、".join(names))]
     if cyc:
         L += ["", "⚪ 循環股在高檔先觀望（已到近 5 年平均高點附近，低點買、高點賣）：%s" % "、".join(r["name"] for r in cyc[:10])]
     if cycle:

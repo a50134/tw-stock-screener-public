@@ -38,8 +38,13 @@ def record(store, plan):
             continue
         if not (r.get("hi") and r.get("stop")):
             continue
-        store["recs"].append({"date": d, "id": r["id"], "name": r.get("name", ""), "lo": r.get("lo"), "hi": r["hi"],
-                              "stop": r["stop"], "t1": r.get("t1"), "strat": r.get("strategies") or []})
+        rec = {"date": d, "id": r["id"], "name": r.get("name", ""), "lo": r.get("lo"), "hi": r["hi"],
+               "stop": r["stop"], "t1": r.get("t1"), "strat": r.get("strategies") or []}
+        if r.get("f"):  # 2026-12-20 起營收獲利訊號 F：放寬賣法（回落 15%、最多 90 天），部位減半也記下來
+            rec.update(trail=0.15, hold=90)
+            if r.get("size"):
+                rec["size"] = r["size"]
+        store["recs"].append(rec)
         n += 1
     return n
 
@@ -67,7 +72,8 @@ def sim_one(rec, s, D, rule="half"):
     mid = ((rec.get("lo") or rec["hi"]) + rec["hi"]) / 2
     stop, tgt = mid * (1 - STOP), mid * (1 + HALF)
     half_px, peak = None, buy
-    for k in range(t0, min(len(D), t0 + HOLD)):
+    hold, trail = int(rec.get("hold") or HOLD), float(rec.get("trail") or TRAIL)  # F 推薦用放寬賣法（2026-12-20）
+    for k in range(t0, min(len(D), t0 + hold)):
         if k > t0 and c[k - 1] and c[k - 1] < stop:  # 前一天收盤跌破停損 → 今天開盤賣
             px = o[k] or c[k - 1]
             return _fin(buy, px, half_px, D, t0, k, "賣一半後出場" if half_px else "停損")
@@ -77,10 +83,10 @@ def sim_one(rec, s, D, rule="half"):
         if c[k] and c[k] > peak:
             peak = c[k]
         if half_px is not None and peak >= buy * (1 + HALF):
-            stop = max(stop, peak * (1 - TRAIL))
-    last = t0 + HOLD - 1
+            stop = max(stop, peak * (1 - trail))
+    last = t0 + hold - 1
     if last <= len(D) - 1:
-        return _fin(buy, c[last], half_px, D, t0, last, "抱滿 40 天" if half_px is None else "賣一半後抱滿")
+        return _fin(buy, c[last], half_px, D, t0, last, "抱滿 %d 天" % hold if half_px is None else "賣一半後抱滿")
     last = len(D) - 1
     r = {"status": "open", "buy": buy, "now": c[last], "in": D[t0], "days": last - t0, "half": half_px}
     return r
