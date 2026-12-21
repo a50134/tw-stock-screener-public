@@ -55,7 +55,8 @@ def _f(x):
 
 
 def events(divs, res):
-    """現金股利事件：{ex: 除息交易日, cash: 每股現金, pay: 發放日或 None}；公告與除權息結果合併（以除息日為準）"""
+    """現金股利事件：{ex: 除息交易日, cash: 每股現金, pay: 發放日或 None}
+    同一個除息日公告常有好幾筆（更正、重複），取最大的一筆不相加；已經除息的以「除權息結果」的實際金額為準"""
     ev = {}
     for d in divs or []:
         cash = _f(d.get("CashEarningsDistribution")) + _f(d.get("CashStatutorySurplus"))
@@ -63,15 +64,15 @@ def events(divs, res):
         if cash > 0 and re.match(r"\d{4}-\d{2}-\d{2}$", ex):
             pay = (d.get("CashDividendPaymentDate") or "").strip()
             e = ev.setdefault(ex, {"ex": ex, "cash": 0.0, "pay": None})
-            e["cash"] = round(e["cash"] + cash, 6)
+            e["cash"] = round(max(e["cash"], cash), 6)
             if re.match(r"\d{4}-\d{2}-\d{2}$", pay):
                 e["pay"] = pay
     for d in res or []:
         ex = (d.get("date") or "").strip()
         kind = str(d.get("stock_or_cache_dividend") or "")
         cash = _f(d.get("stock_and_cache_dividend"))
-        if ex and "息" in kind and cash > 0 and ex not in ev:
-            ev[ex] = {"ex": ex, "cash": round(cash, 6), "pay": None}
+        if ex and kind == "息" and cash > 0:
+            ev.setdefault(ex, {"ex": ex, "cash": 0.0, "pay": None})["cash"] = round(cash, 6)
     return sorted(ev.values(), key=lambda e: e["ex"])
 
 
@@ -457,6 +458,9 @@ def report(cfg, get, month=None, today=None):
             sim = dca_sim(d["adj"], day, 36, amt, today)
             L.append("・**%s**　現價 %.2f｜近 12 個月殖利率 %.1f%%｜近 1 年 %s、近 3 年年化 %s｜近 1 年最大跌幅 %.1f%%" % (
                 s["label"], s["px"], s["yield"], pct(s["r1"]), pct(s["c3"]), s["dd"]))
+            past12 = [e for e in d["ev"] if (today - dt.timedelta(days=365)).isoformat() < e["ex"] <= today.isoformat()]
+            if past12:
+                L.append("　近 12 個月配息：" + "、".join("%s %.3f" % (e["ex"][5:].replace("-", "/"), e["cash"]) for e in past12) + " 元")
             if sim:
                 L.append("　近 3 年每月 %d 號扣 %s 元%s：投入 %s → 現值 %s（%s）" % (
                     day, money(amt), "" if h.get("dca") else "（試算）", money(sim[0]), money(sim[1]), pct(sim[2])))
