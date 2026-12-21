@@ -14,8 +14,8 @@ GRID = (216, 222, 227)
 SUB = (79, 94, 107)
 
 DAYS = 60
-CHART_H = 200
-MINI_H = 150
+CHART_H = 250   # 2026-12-21 手機版放大（原本 200）
+MINI_H = 190
 
 
 def series(s, t, days=DAYS):
@@ -41,7 +41,7 @@ def draw(d, x, y, w, h, s, t, r):
     lo, hi = min(vals), max(vals)
     pad = (hi - lo) * 0.08 or 1
     lo, hi = lo - pad, hi + pad
-    L, R, T, B = x + 70, x + w - 14, y + 10, y + h - 24  # 左邊留價格刻度、下面留日期說明
+    L, R, T, B = x + 88, x + w - 14, y + 12, y + h - 34  # 左邊留價格刻度、下面留日期說明
 
     def py(v):
         return B - (v - lo) / (hi - lo) * (B - T)
@@ -50,19 +50,16 @@ def draw(d, x, y, w, h, s, t, r):
         return L + i * (R - L) / max(1, len(c) - 1)
 
     d.rectangle([x, y, x + w, y + h], fill=BG)
-    f = font(18)
+    f = font(25)
     for k in range(4):  # 價格刻度＋淡格線
         v = lo + (hi - lo) * k / 3
         d.line([L, py(v), R, py(v)], fill=GRID, width=1)
-        d.text((x + 8, py(v) - 10), ("%.1f" % v) if v < 100 else ("%.0f" % v), font=f, fill=SUB)
+        d.text((x + 8, py(v) - 14), ("%.1f" % v) if v < 100 else ("%.0f" % v), font=f, fill=SUB)
     if r.get("lo") and r.get("hi"):  # 買進區間：淡綠色帶
         d.rectangle([L, py(r["hi"]), R, py(r["lo"])], fill=BUY)
-    if r.get("stop"):
-        d.line([L, py(r["stop"]), R, py(r["stop"])], fill=STOP, width=2)
-        d.text((L + 6, py(r["stop"]) + 2), "停損 %s" % r["stop"], font=f, fill=STOP)
-    if r.get("t1"):
-        d.line([L, py(r["t1"]), R, py(r["t1"])], fill=TGT, width=2)
-        d.text((L + 6, py(r["t1"]) - 22), "目標 %s" % r["t1"], font=f, fill=TGT)
+    for key, col in (("stop", STOP), ("t1", TGT)):
+        if r.get(key):
+            d.line([L, py(r[key]), R, py(r[key])], fill=col, width=2)
     pts = [(px(i), py(v)) for i, v in enumerate(ma) if v]
     if len(pts) > 1:
         d.line(pts, fill=MA, width=2)
@@ -70,11 +67,22 @@ def draw(d, x, y, w, h, s, t, r):
     d.line(pts, fill=LINE, width=3)
     lx, ly = pts[-1]
     d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], fill=LINE)
-    d.text((L, B + 3), "黑＝收盤　橘＝月線　淡綠帶＝買進區間（近 60 個交易日）", font=font(17), fill=SUB)
+    for key, name, col in (("stop", "停損", STOP), ("t1", "目標", TGT)):  # 標籤最後畫，不被收盤線蓋住
+        if not r.get(key):
+            continue
+        yy = py(r[key])
+        lab = "%s %s" % (name, r[key])
+        ty = yy + 4 if yy - 34 < T else yy - 34  # 放線的上方，太靠上就放下方（以前停損字會壓到下面的說明）
+        if ty + 30 > B:
+            ty = yy - 34
+        tw = d.textlength(lab, font=f)
+        d.rectangle([L + 4, ty + 2, L + 14 + tw, ty + 32], fill=BG)
+        d.text((L + 9, ty), lab, font=f, fill=col)
+    d.text((L, B + 5), "黑＝收盤　橘＝月線　淡綠帶＝買進區間（近 60 個交易日）", font=font(24), fill=SUB)
     return True
 
 
-MKT_H = 230
+MKT_H = 300
 
 
 def _ma(c, i, n):
@@ -96,7 +104,7 @@ def draw_market(d, x, y, w, h, s, t, days=120):
     lo, hi = min(vals), max(vals)
     pad = (hi - lo) * 0.08 or 1
     lo, hi = lo - pad, hi + pad
-    L, R, T, B = x + 70, x + w - 14, y + 10, y + h - 26
+    L, R, T, B = x + 88, x + w - 14, y + 12, y + h - 36
 
     def py(v):
         return B - (v - lo) / (hi - lo) * (B - T)
@@ -105,18 +113,18 @@ def draw_market(d, x, y, w, h, s, t, days=120):
         return L + i * (R - L) / max(1, n - 1)
 
     d.rectangle([x, y, x + w, y + h], fill=BG)
-    f = font(18)
+    f = font(25)
     for k in range(4):
         v = lo + (hi - lo) * k / 3
         d.line([L, py(v), R, py(v)], fill=GRID, width=1)
-        d.text((x + 8, py(v) - 10), "%.1f" % v, font=f, fill=SUB)
+        d.text((x + 8, py(v) - 14), "%.1f" % v, font=f, fill=SUB)
     for series_, col, wd in ((m60, (40, 100, 200), 2), (m20, MA, 2), (cl, LINE, 3)):
         pts = [(px(i), py(v)) for i, v in enumerate(series_) if v]
         if len(pts) > 1:
             d.line(pts, fill=col, width=wd)
     lx, ly = [(px(i), py(v)) for i, v in enumerate(cl) if v][-1]
     d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], fill=LINE)
-    d.text((L, B + 4), "黑＝收盤　橘＝月線　藍＝季線（近 %d 個交易日）" % n, font=font(17), fill=SUB)
+    d.text((L, B + 6), "黑＝收盤　橘＝月線　藍＝季線（近 %d 個交易日）" % n, font=font(24), fill=SUB)
     return True
 
 

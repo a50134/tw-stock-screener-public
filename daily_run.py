@@ -567,7 +567,7 @@ def main():
             ftx = locals().get("ftext") or ""
             if ftx:  # 台幣：有訊號放最前面，沒訊號放後面
                 notes = ([ftx] + notes) if "訊號 " in ftx and "出現" in ftx else (notes + [ftx.split("（過去")[0]])
-            notes += [x for x in (cycle or "").split("\n") if x.strip()]  # 循環股谷底轉強
+            notes += detail_img.cycle_notes(cycle)  # 循環股谷底轉強：手機版只留每檔買賣價位（產業原因在 Word／Discord）
             macro = [m.get("title", "") for m in (ld("data.json", {}).get("macro") or [])[:5] if m.get("title")]
             if macro:
                 notes += ["國際新聞：" + "；".join(macro)]
