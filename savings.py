@@ -460,7 +460,8 @@ def report(cfg, get, month=None, today=None):
                 s["label"], s["px"], s["yield"], pct(s["r1"]), pct(s["c3"]), s["dd"]))
             past12 = [e for e in d["ev"] if (today - dt.timedelta(days=365)).isoformat() < e["ex"] <= today.isoformat()]
             if past12:
-                L.append("　近 12 個月配息：" + "、".join("%s %.3f" % (e["ex"][5:].replace("-", "/"), e["cash"]) for e in past12) + " 元")
+                L.append("　近 12 個月配息：" + "、".join("%s %.3f" % (e["ex"][5:].replace("-", "/"), e["cash"]) for e in past12) + " 元" +
+                         ("（最近幾次配得比之前多很多，殖利率是照過去 12 個月算的，之後不一定維持）" if len(past12) >= 3 and past12[-1]["cash"] >= 1.8 * past12[0]["cash"] else ""))
             if sim:
                 L.append("　近 3 年每月 %d 號扣 %s 元%s：投入 %s → 現值 %s（%s）" % (
                     day, money(amt), "" if h.get("dca") else "（試算）", money(sim[0]), money(sim[1]), pct(sim[2])))
