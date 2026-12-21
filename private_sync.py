@@ -26,6 +26,8 @@ def pull(priv):
             cfg["us"] = pc["us"]
         if pc.get("add_plans") is not None:  # 加碼計畫（addwatch.py）
             cfg["add_plans"] = pc["add_plans"]
+        if pc.get("savings") is not None:  # 存股持股與定期定額（savings.py 每月存股月報）
+            cfg["savings"] = pc["savings"]
         if pc.get("risk") is not None:  # 你的總資金與風險設定（sizing.py 算買多少用）
             cfg["risk"] = pc["risk"]
         if (pc.get("state") or {}).get("watch") is not None:
