@@ -1,5 +1,5 @@
 """
-chart_img.py - 圖卡裡的小走勢圖（近 60 個交易日收盤線＋月線，標出買進區間、停損、目標價）
+chart_img.py - 圖卡裡的小走勢圖（近 60 個交易日收盤線＋5 日線、月線、季線，標出買進區間、停損、目標價；大盤另畫年線）
 用 PIL 直接畫，不用額外套件；detail_img.py 的推薦卡呼叫。
 """
 from table_img import font
@@ -14,8 +14,8 @@ GRID = (216, 222, 227)
 SUB = (79, 94, 107)
 
 DAYS = 60
-CHART_H = 250   # 2026-12-21 手機版放大（原本 200）
-MINI_H = 190
+CHART_H = 280   # 2026-12-21 手機版放大（原本 200）；12-22 加均線說明列再加高
+MINI_H = 220
 
 
 def series(s, t, days=DAYS):
@@ -31,23 +31,72 @@ def series(s, t, days=DAYS):
     return c[-n:], ma
 
 
+# 均線顏色（2026-12-22 使用者：「均線要顯示」）：個股畫 5 日、月線（20 日）、季線（60 日），大盤畫月線、季線、年線（240 日）
+MA5, MA60, MA240 = (150, 70, 170), (40, 100, 200), (120, 120, 120)
+MKT_H = 320
+
+
+def _ma(c, i, n):
+    w = [x for x in c[max(0, i - n + 1): i + 1] if x]
+    return sum(w) / len(w) if len(w) >= n else None
+
+
+def _legend(d, x, y, items, maxw):
+    """圖下面的說明：色塊＋名稱＋最新數值（例如「月線 28.4」），一行放不下就換第二行；回傳用掉的高度"""
+    f = font(24)
+    cx, cy = x, y
+    for col, txt, wd in items:
+        need = 30 + d.textlength(txt, font=f) + 22
+        if cx > x and cx + need > x + maxw:
+            cx, cy = x, cy + 32
+        d.line([cx, cy + 15, cx + 24, cy + 15], fill=col, width=max(3, wd + 1))
+        d.text((cx + 30, cy), txt, font=f, fill=SUB)
+        cx += need
+    return cy - y + 32
+
+
+def _fmt(v):
+    if not v:
+        return "—"
+    return ("%.2f" % v).rstrip("0").rstrip(".") if v < 1000 else "%.0f" % v
+
+
+def legend_rows(d, items, maxw):
+    """說明要幾行（給排版預留高度）"""
+    f, cx, rows = font(24), 0, 1
+    for _, txt, _ in items:
+        need = 30 + d.textlength(txt, font=f) + 22
+        if cx and cx + need > maxw:
+            cx, rows = 0, rows + 1
+        cx += need
+    return rows
+
+
 def draw(d, x, y, w, h, s, t, r):
-    """在 (x, y) 畫 w×h 的小走勢圖；r 是 sop_plan 的一列（lo、hi、stop、t1）；沒資料就什麼都不畫並回傳 False"""
-    c, ma = series(s, t)
-    if not c:
+    """在 (x, y) 畫 w×h 的小走勢圖；r 是 sop_plan 的一列（lo、hi、stop、t1）；沒資料就什麼都不畫並回傳 False
+    近 60 個交易日收盤（黑）＋5 日線（紫）、月線（橘）、季線（藍），下面說明寫各條均線今天的數值"""
+    c_all = [x_ for x_ in (s.get("c") or [])[: t + 1]]
+    n = min(DAYS, len(c_all))
+    if n < 10:
         return False
-    lv = [("買進下緣", r.get("lo")), ("買進上緣", r.get("hi")), ("停損", r.get("stop")), ("目標", r.get("t1"))]
-    vals = [v for v in c if v] + [v for _, v in lv if v]
+    base = len(c_all) - n
+    c = c_all[base:]
+    mas = [(k, col, wd, [_ma(c_all, base + i, k) for i in range(n)]) for k, col, wd in ((60, MA60, 2), (20, MA, 2), (5, MA5, 2))]
+    lv = [r.get("lo"), r.get("hi"), r.get("stop"), r.get("t1")]
+    vals = [v for v in c if v] + [v for v in lv if v] + [v for _, _, _, m in mas for v in m if v]
     lo, hi = min(vals), max(vals)
     pad = (hi - lo) * 0.08 or 1
     lo, hi = lo - pad, hi + pad
-    L, R, T, B = x + 88, x + w - 14, y + 12, y + h - 34  # 左邊留價格刻度、下面留日期說明
+    names = {5: "5日", 20: "月線", 60: "季線"}  # 說明要一行放得下（綠帶＝買進區間，數字在上面的格子）
+    items = [(LINE, "收盤 %s" % _fmt(c[-1]), 3)] + [(col, "%s %s" % (names[k], _fmt(m[-1])), wd) for k, col, wd, m in sorted(mas) if m[-1]]
+    tmp_rows = legend_rows(d, items, w - 100)
+    L, R, T, B = x + 88, x + w - 14, y + 12, y + h - 8 - 32 * tmp_rows  # 左邊留價格刻度、下面留均線說明
 
     def py(v):
         return B - (v - lo) / (hi - lo) * (B - T)
 
     def px(i):
-        return L + i * (R - L) / max(1, len(c) - 1)
+        return L + i * (R - L) / max(1, n - 1)
 
     d.rectangle([x, y, x + w, y + h], fill=BG)
     f = font(25)
@@ -60,9 +109,10 @@ def draw(d, x, y, w, h, s, t, r):
     for key, col in (("stop", STOP), ("t1", TGT)):
         if r.get(key):
             d.line([L, py(r[key]), R, py(r[key])], fill=col, width=2)
-    pts = [(px(i), py(v)) for i, v in enumerate(ma) if v]
-    if len(pts) > 1:
-        d.line(pts, fill=MA, width=2)
+    for _, col, wd, m in mas:
+        pts = [(px(i), py(v)) for i, v in enumerate(m) if v]
+        if len(pts) > 1:
+            d.line(pts, fill=col, width=wd)
     pts = [(px(i), py(v)) for i, v in enumerate(c) if v]
     d.line(pts, fill=LINE, width=3)
     lx, ly = pts[-1]
@@ -71,27 +121,17 @@ def draw(d, x, y, w, h, s, t, r):
         if not r.get(key):
             continue
         yy = py(r[key])
-        lab = "%s %s" % (name, r[key])
-        ty = yy + 4 if yy - 34 < T else yy - 34  # 放線的上方，太靠上就放下方（以前停損字會壓到下面的說明）
+        lab = "%s %s" % (name, _fmt(r[key]))
+        ty = yy + 4 if yy - 34 < T else yy - 34  # 放線的上方，太靠上就放下方
         if ty + 30 > B:
             ty = yy - 34
-        tw = d.textlength(lab, font=f)
-        d.rectangle([L + 4, ty + 2, L + 14 + tw, ty + 32], fill=BG)
-        d.text((L + 9, ty), lab, font=f, fill=col)
-    d.text((L, B + 5), "黑＝收盤　橘＝月線　淡綠帶＝買進區間（近 60 個交易日）", font=font(24), fill=SUB)
+        d.text((L + 9, ty), lab, font=f, fill=col, stroke_width=4, stroke_fill=BG)  # 字加底色描邊，不整塊蓋住線
+    _legend(d, L, B + 6, items, R - L)
     return True
 
 
-MKT_H = 300
-
-
-def _ma(c, i, n):
-    w = [x for x in c[max(0, i - n + 1): i + 1] if x]
-    return sum(w) / len(w) if len(w) >= n else None
-
-
 def draw_market(d, x, y, w, h, s, t, days=120):
-    """大盤（0050）近 120 個交易日：黑＝收盤、橘＝月線（20 日）、藍＝季線（60 日）；沒資料就不畫並回傳 False"""
+    """大盤（0050）近 120 個交易日：黑＝收盤、橘＝月線（20 日）、藍＝季線（60 日）、灰＝年線（240 日，資料夠才畫）；沒資料就不畫並回傳 False"""
     c = [v for v in (s.get("c") or [])[: t + 1]]
     n = min(days, len(c))
     if n < 30:
@@ -100,11 +140,15 @@ def draw_market(d, x, y, w, h, s, t, days=120):
     cl = c[base:]
     m20 = [_ma(c, base + i, 20) for i in range(n)]
     m60 = [_ma(c, base + i, 60) for i in range(n)]
-    vals = [v for v in cl + m20 + m60 if v]
+    m240 = [_ma(c, base + i, 240) for i in range(n)]
+    vals = [v for v in cl + m20 + m60 + m240 if v]
     lo, hi = min(vals), max(vals)
     pad = (hi - lo) * 0.08 or 1
     lo, hi = lo - pad, hi + pad
-    L, R, T, B = x + 88, x + w - 14, y + 12, y + h - 36
+    items = [(LINE, "收盤 %s" % _fmt(cl[-1]), 3)] + [(col, "%s %s" % (nm, _fmt(m[-1])), 2)
+                                                    for nm, col, m in (("月線", MA, m20), ("季線", MA60, m60), ("年線", MA240, m240)) if m[-1]]
+    rows = legend_rows(d, items, w - 100)
+    L, R, T, B = x + 88, x + w - 14, y + 12, y + h - 8 - 32 * rows
 
     def py(v):
         return B - (v - lo) / (hi - lo) * (B - T)
@@ -118,13 +162,13 @@ def draw_market(d, x, y, w, h, s, t, days=120):
         v = lo + (hi - lo) * k / 3
         d.line([L, py(v), R, py(v)], fill=GRID, width=1)
         d.text((x + 8, py(v) - 14), "%.1f" % v, font=f, fill=SUB)
-    for series_, col, wd in ((m60, (40, 100, 200), 2), (m20, MA, 2), (cl, LINE, 3)):
+    for series_, col, wd in ((m240, MA240, 2), (m60, MA60, 2), (m20, MA, 2), (cl, LINE, 3)):
         pts = [(px(i), py(v)) for i, v in enumerate(series_) if v]
         if len(pts) > 1:
             d.line(pts, fill=col, width=wd)
     lx, ly = [(px(i), py(v)) for i, v in enumerate(cl) if v][-1]
     d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], fill=LINE)
-    d.text((L, B + 6), "黑＝收盤　橘＝月線　藍＝季線（近 %d 個交易日）" % n, font=font(24), fill=SUB)
+    _legend(d, L, B + 6, items, R - L)
     return True
 
 
@@ -133,8 +177,8 @@ def market_note(s, t):
     c = [v for v in (s.get("c") or [])[: t + 1]]
     if len(c) < 60:
         return ""
-    m20, m60 = _ma(c, len(c) - 1, 20), _ma(c, len(c) - 1, 60)
+    m20, m60, m240 = _ma(c, len(c) - 1, 20), _ma(c, len(c) - 1, 60), _ma(c, len(c) - 1, 240)
     p = c[-1]
-    a = "站上" if p >= m20 else "跌破"
-    b = "站上" if p >= m60 else "跌破"
-    return "0050 收 %.1f：%s月線 %.1f、%s季線 %.1f" % (p, a, m20, b, m60)
+    on = lambda m: "站上" if p >= m else "跌破"
+    txt = "0050 收 %.1f：%s月線 %.1f、%s季線 %.1f" % (p, on(m20), m20, on(m60), m60)
+    return txt + ("、%s年線 %.1f" % (on(m240), m240) if m240 else "")
