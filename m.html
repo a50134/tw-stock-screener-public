@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf8><title>手機預覽</title>
+<style>body{margin:0;font:13px sans-serif;display:flex;gap:6px}#c{display:flex;flex-direction:column;gap:4px;width:96px;padding:4px}button{font-size:12px;padding:4px}iframe{border:1px solid #888;flex:none}#o{position:fixed;left:0;bottom:0;width:96px;max-height:300px;overflow:auto;font-size:10px;background:#ffe;word-break:break-all}</style>
+<div id=c>
+<button onclick="W(360)">360</button><button onclick="W(390)">390</button><button onclick="W(412)">412</button>
+<button onclick="T('sop')">SOP</button><button onclick="T('results')">選股</button><button onclick="T('detail')">個股</button>
+<button onclick="S(600)">往下</button><button onclick="S(-600)">往上</button><button onclick="F.contentWindow.scrollTo(0,0)">頂端</button>
+<button onclick="R()">點第一檔</button><button onclick="Q('#tbl thead th:nth-child(3)')">排漲跌</button><button onclick="Q('#btRun')">跑回測</button><button onclick="O()">檢查溢出</button><button onclick="D()">深色</button>
+</div>
+<iframe id=f src="stock-screener.html" width=390 height=844></iframe>
+<div id=o></div>
+<script>
+const F=document.getElementById('f'),d=()=>F.contentDocument;
+function W(w){F.width=w}
+function T(t){d().querySelector('.tabs button[data-tab='+t+']').click()}
+function S(y){F.contentWindow.scrollBy(0,y)}
+function R(){d().querySelector('#tbl tr.row td:nth-child(2)').click()}
+function Q(q){d().querySelector(q).click()}
+function D(){const r=d().documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'}
+function O(){const w=F.contentWindow,Wd=w.innerWidth,o=[];d().querySelectorAll('body *').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width||r.right<=Wd+1)return;const cs=w.getComputedStyle(e);if(cs.position==='fixed'||cs.display==='none')return;let a=e.parentElement,ins=false;while(a&&a!==d().body){if(/(auto|scroll|hidden)/.test(w.getComputedStyle(a).overflowX)){ins=true;break}a=a.parentElement}if(!ins)o.push((e.id?'#'+e.id:e.tagName+'.'+e.className)+':'+Math.round(r.right))});document.getElementById('o').textContent='寬'+Wd+' scrollW '+d().documentElement.scrollWidth+' | '+o.slice(0,25).join(' ; ')}
+</script>
