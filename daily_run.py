@@ -573,6 +573,14 @@ def main():
                 notes += ["國際新聞：" + "；".join(macro)]
             imgs = [os.path.relpath(x, DIR) for x in detail_img.build(P, ld("data.json"), ld("stock_profiles.json", {}), notes=notes)]
             log("推薦圖卡：", "、".join(imgs))
+            try:  # 晚報網頁版資料（2026-12-22）：和 LINE 圖卡同一份內容（只有選股與行情，沒有持股資金），存進 site-data 給網頁讀
+                import report_web
+                rw = report_web.build(P, ld("data.json"), ld("stock_profiles.json", {}), notes=notes)
+                if rw:
+                    json.dump(rw, open(os.path.join(DIR, "report.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+                    log("晚報網頁資料：%d 檔" % len(rw["items"]))
+            except Exception as e2:
+                log("晚報網頁資料產生失敗，不影響發送：", e2)
         except Exception as e:
             log("推薦圖卡產生失敗，改用總表圖片：", e)
             try:
