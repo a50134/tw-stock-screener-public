@@ -1,5 +1,5 @@
 """
-chart_img.py - 圖卡裡的小走勢圖（近 60 個交易日收盤線＋5 日線、月線、季線，標出買進區間、停損、目標價；大盤另畫年線）
+chart_img.py - 圖卡裡的小走勢圖（近 60 個交易日日 K 棒＋5 日線、月線、季線，標出買進區間、停損、目標價；大盤另畫年線）
 用 PIL 直接畫，不用額外套件；detail_img.py 的推薦卡呼叫。
 """
 from table_img import font
@@ -33,6 +33,7 @@ def series(s, t, days=DAYS):
 
 # 均線顏色（2026-12-22 使用者：「均線要顯示」）：個股畫 5 日、月線（20 日）、季線（60 日），大盤畫月線、季線、年線（240 日）
 MA5, MA60, MA240 = (150, 70, 170), (40, 100, 200), (120, 120, 120)
+UP, DOWN = (214, 48, 49), (22, 140, 74)   # K 棒紅漲綠跌（台股習慣，跟網頁一樣）
 MKT_H = 320
 
 
@@ -49,7 +50,12 @@ def _legend(d, x, y, items, maxw):
         need = 30 + d.textlength(txt, font=f) + 22
         if cx > x and cx + need > x + maxw:
             cx, cy = x, cy + 32
-        d.line([cx, cy + 15, cx + 24, cy + 15], fill=col, width=max(3, wd + 1))
+        if col == "K":  # K 棒圖例：一紅一綠兩根小棒
+            for k, c_ in ((4, UP), (15, DOWN)):
+                d.line([cx + k + 3, cy + 5, cx + k + 3, cy + 27], fill=c_, width=1)
+                d.rectangle([cx + k, cy + 9, cx + k + 6, cy + 22], fill=c_)
+        else:
+            d.line([cx, cy + 15, cx + 24, cy + 15], fill=col, width=max(3, wd + 1))
         d.text((cx + 30, cy), txt, font=f, fill=SUB)
         cx += need
     return cy - y + 32
@@ -72,6 +78,41 @@ def legend_rows(d, items, maxw):
     return rows
 
 
+def candles(d, s, t, base, n, px, py, cw):
+    """畫日 K 棒（紅漲綠跌，平盤看前一天收盤）；開高低沒資料的那天只畫一個收盤點。回傳有畫的根數"""
+    o_, h_, l_, c_ = ((s.get(k) or [])[: t + 1] for k in ("o", "h", "l", "c"))
+    got = 0
+    for i in range(n):
+        j = base + i
+        c = c_[j] if j < len(c_) else None
+        if not c:
+            continue
+        o = o_[j] if j < len(o_) else None
+        hi = h_[j] if j < len(h_) else None
+        lo = l_[j] if j < len(l_) else None
+        prev = next((c_[k] for k in range(j - 1, -1, -1) if c_[k]), c)
+        x = px(i)
+        if not (o and hi and lo):
+            d.ellipse([x - 2, py(c) - 2, x + 2, py(c) + 2], fill=UP if c >= prev else DOWN)
+            continue
+        col = UP if c > o or (c == o and c >= prev) else DOWN
+        d.line([x, py(hi), x, py(lo)], fill=col, width=1)
+        top, bot = py(max(o, c)), py(min(o, c))
+        if bot - top < 2:
+            top, bot = top - 1, top + 1
+        d.rectangle([x - cw / 2, top, x + cw / 2, bot], fill=col)
+        got += 1
+    return got
+
+
+def _hl(s, t, base, n):
+    """這段期間的最高、最低（含影線），畫圖範圍用"""
+    out = []
+    for k in ("h", "l", "c"):
+        out += [v for v in (s.get(k) or [])[: t + 1][base: base + n] if v]
+    return out
+
+
 def draw(d, x, y, w, h, s, t, r):
     """在 (x, y) 畫 w×h 的小走勢圖；r 是 sop_plan 的一列（lo、hi、stop、t1）；沒資料就什麼都不畫並回傳 False
     近 60 個交易日收盤（黑）＋5 日線（紫）、月線（橘）、季線（藍），下面說明寫各條均線今天的數值"""
@@ -80,23 +121,22 @@ def draw(d, x, y, w, h, s, t, r):
     if n < 10:
         return False
     base = len(c_all) - n
-    c = c_all[base:]
     mas = [(k, col, wd, [_ma(c_all, base + i, k) for i in range(n)]) for k, col, wd in ((60, MA60, 2), (20, MA, 2), (5, MA5, 2))]
     lv = [r.get("lo"), r.get("hi"), r.get("stop"), r.get("t1")]
-    vals = [v for v in c if v] + [v for v in lv if v] + [v for _, _, _, m in mas for v in m if v]
+    vals = _hl(s, t, base, n) + [v for v in lv if v] + [v for _, _, _, m in mas for v in m if v]
     lo, hi = min(vals), max(vals)
     pad = (hi - lo) * 0.08 or 1
     lo, hi = lo - pad, hi + pad
     names = {5: "5日", 20: "月線", 60: "季線"}  # 說明要一行放得下（綠帶＝買進區間，數字在上面的格子）
-    items = [(LINE, "收盤 %s" % _fmt(c[-1]), 3)] + [(col, "%s %s" % (names[k], _fmt(m[-1])), wd) for k, col, wd, m in sorted(mas) if m[-1]]
+    items = [("K", "日K", 0)] + [(col, "%s %s" % (names[k], _fmt(m[-1])), wd) for k, col, wd, m in sorted(mas) if m[-1]]
     tmp_rows = legend_rows(d, items, w - 100)
     L, R, T, B = x + 88, x + w - 14, y + 12, y + h - 8 - 32 * tmp_rows  # 左邊留價格刻度、下面留均線說明
 
     def py(v):
         return B - (v - lo) / (hi - lo) * (B - T)
 
-    def px(i):
-        return L + i * (R - L) / max(1, n - 1)
+    def px(i):  # 兩邊各留半根 K 棒的寬度
+        return L + (i + 0.5) * (R - L) / n
 
     d.rectangle([x, y, x + w, y + h], fill=BG)
     f = font(25)
@@ -109,14 +149,11 @@ def draw(d, x, y, w, h, s, t, r):
     for key, col in (("stop", STOP), ("t1", TGT)):
         if r.get(key):
             d.line([L, py(r[key]), R, py(r[key])], fill=col, width=2)
-    for _, col, wd, m in mas:
+    candles(d, s, t, base, n, px, py, max(3, (R - L) / n * 0.62))  # 2026-12-22 使用者：「也要有 K 線棒」
+    for _, col, wd, m in mas:  # 均線畫在 K 棒上面
         pts = [(px(i), py(v)) for i, v in enumerate(m) if v]
         if len(pts) > 1:
             d.line(pts, fill=col, width=wd)
-    pts = [(px(i), py(v)) for i, v in enumerate(c) if v]
-    d.line(pts, fill=LINE, width=3)
-    lx, ly = pts[-1]
-    d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], fill=LINE)
     for key, name, col in (("stop", "停損", STOP), ("t1", "目標", TGT)):  # 標籤最後畫，不被收盤線蓋住
         if not r.get(key):
             continue
@@ -141,11 +178,11 @@ def draw_market(d, x, y, w, h, s, t, days=120):
     m20 = [_ma(c, base + i, 20) for i in range(n)]
     m60 = [_ma(c, base + i, 60) for i in range(n)]
     m240 = [_ma(c, base + i, 240) for i in range(n)]
-    vals = [v for v in cl + m20 + m60 + m240 if v]
+    vals = _hl(s, t, base, n) + [v for v in m20 + m60 + m240 if v]
     lo, hi = min(vals), max(vals)
     pad = (hi - lo) * 0.08 or 1
     lo, hi = lo - pad, hi + pad
-    items = [(LINE, "收盤 %s" % _fmt(cl[-1]), 3)] + [(col, "%s %s" % (nm, _fmt(m[-1])), 2)
+    items = [("K", "日K 收 %s" % _fmt(cl[-1]), 0)] + [(col, "%s %s" % (nm, _fmt(m[-1])), 2)
                                                     for nm, col, m in (("月線", MA, m20), ("季線", MA60, m60), ("年線", MA240, m240)) if m[-1]]
     rows = legend_rows(d, items, w - 100)
     L, R, T, B = x + 88, x + w - 14, y + 12, y + h - 8 - 32 * rows
@@ -154,7 +191,7 @@ def draw_market(d, x, y, w, h, s, t, days=120):
         return B - (v - lo) / (hi - lo) * (B - T)
 
     def px(i):
-        return L + i * (R - L) / max(1, n - 1)
+        return L + (i + 0.5) * (R - L) / n
 
     d.rectangle([x, y, x + w, y + h], fill=BG)
     f = font(25)
@@ -162,12 +199,11 @@ def draw_market(d, x, y, w, h, s, t, days=120):
         v = lo + (hi - lo) * k / 3
         d.line([L, py(v), R, py(v)], fill=GRID, width=1)
         d.text((x + 8, py(v) - 14), "%.1f" % v, font=f, fill=SUB)
-    for series_, col, wd in ((m240, MA240, 2), (m60, MA60, 2), (m20, MA, 2), (cl, LINE, 3)):
+    candles(d, s, t, base, n, px, py, max(2, (R - L) / n * 0.6))
+    for series_, col, wd in ((m240, MA240, 2), (m60, MA60, 2), (m20, MA, 2)):
         pts = [(px(i), py(v)) for i, v in enumerate(series_) if v]
         if len(pts) > 1:
             d.line(pts, fill=col, width=wd)
-    lx, ly = [(px(i), py(v)) for i, v in enumerate(cl) if v][-1]
-    d.ellipse([lx - 5, ly - 5, lx + 5, ly + 5], fill=LINE)
     _legend(d, L, B + 6, items, R - L)
     return True
 
