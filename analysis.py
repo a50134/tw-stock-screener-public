@@ -442,6 +442,27 @@ def limit_ok(plan, data, n=None):
     return k
 
 
+CORE_NOTE = ("📌 主要資金放 0050（定期定額或抱著）：2026-12-22 策略總檢討，10 年回測抱 0050 年化約 +15.8%、"
+             "個股策略最好的營收獲利訊號 F 只有約 +9.6%。大盤急跌（0050 五天跌 6% 以上）時才看「大跌撿好股」「急跌日弱勢股抄底」；F 名單只當參考。")
+REF_WHY = "參考名單：10 年回測個股策略都沒贏抱 0050，主要資金放 0050，要試只用小錢"
+
+
+def guard_core(plan):
+    """2026-12-22 使用者決定（策略總檢討「照建議全部改」）：晚報改成 0050 為主，營收獲利訊號 F 的「可買」改成參考名單。
+    回測（2026-12-22_策略總檢討/allstrat_bt.py、core_bt.py）：F 資金年化 +9.6%／最大跌幅 −43%，抱 0050 +15.8%／−36%；
+    平常抱 0050、F 出訊號才拿 10% 買也只有 +10.6%。價位照算，只是不叫你買。回傳改了幾檔"""
+    n = 0
+    for r in plan.get("rows", []):
+        if not r.get("f") or str(r.get("id", "")).startswith("00"):
+            continue
+        if r.get("state") == "ok" or str(r.get("hold_why", "")).startswith("今晚「可買」只留"):  # 「只留 8 檔」排在後面的也一起併成參考名單
+            n += r.get("state") == "ok"
+            r["state"], r["hold_why"] = "hold", REF_WHY
+    plan["half"] = ""  # 「0050 月線下部位減半」只對可買有意義
+    plan["core"] = CORE_NOTE
+    return n
+
+
 def guard_autopause(plan, paused):
     """自動暫停：模擬成績太差的策略（autosim.paused_strategies），只因這些策略入選的股票改先觀望。回傳改了幾檔"""
     if not paused:

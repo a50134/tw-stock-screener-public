@@ -153,7 +153,7 @@ def text(plan):
     rows = plan.get("rows") or []
     ok = sorted([r for r in rows if r.get("state") == "ok"], key=analysis.rank)
     hold = [r for r in rows if r.get("state") == "hold"]
-    L = ["策略：%s（2026-12-20 起晚報「可買」只用這一套；舊策略已停掉）" % NAME,
+    L = ["策略：%s（2026-12-22 起只當參考名單：10 年回測沒贏抱 0050，主要資金放 0050；舊策略已刪除）" % NAME,
          "條件：最新月營收創 12 個月新高且年增 20%＋最新一季 EPS 年增 20%＋收盤在月線上＋均量 500 張以上",
          info.get("mood", "")]
     if info.get("dropped"):
@@ -168,7 +168,7 @@ def text(plan):
             L.append("・%s %s 收 %s｜%s｜月營收年增 %s" % (r["id"], r["name"], analysis.px(r["prev"]), analysis.advise_f(r),
                                                     "%+.0f%%" % r["yoy"] if r.get("yoy") is not None else "—"))
     if hold:
-        L.append("⚪ 也符合 F、今晚先不列可買 %d 檔：" % len(hold))
+        L.append("⚪ 符合 F 的 %d 檔（都不列可買）：" % len(hold))
         for why, names in group_hold(hold):
             L.append("・%s：%s" % (why, "、".join(names)))
     if not rows:

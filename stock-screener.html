@@ -1814,6 +1814,8 @@ if(!S.v28){S.v28=1;S.plan.stopPct=12;S.plan.tgtPct=20}
 if(!S.v29){S.v29=1;S.plan.tgtPct=10}
 /* 2026-12-20 使用者決定：晚報「可買」改用營收獲利訊號 F（10 年全市場含已下市回測勝率約 6 成）；舊策略在 sop_config.json 的 skip 停掉 */
 if(!S.v30){S.v30=1;if(!S.strategies.some(x=>x.id==='s29'))S.strategies.push({id:'s29',name:'營收獲利訊號（F）',mode:'all',k:2,conds:[C('revHigh',{n:12}),C('revYoY',{n:1,x:20}),C('epsYoY',{x:20}),C('maAbove',{n:20}),C('avgVol',{n:20,x:500}),C('notFund')]})}  // 2026-12-04 使用者同意：漲 10% 先賣一半（剩下停損拉到成本、從最高點回落 10% 賣）  // 2026-12-02 使用者同意：停損 −12%、目標 +20%
+/* 2026-12-22 策略總檢討（使用者選「照建議全部改」）：s1～s28 舊策略刪除（10 年全市場回測都沒贏抱 0050、多數跟隨便買差不多；見 CLAUDE.md），只留營收獲利訊號 F；自己新增的策略不受影響 */
+if(!S.v31){S.v31=1;const del=new Set(Array.from({length:28},(_,i)=>'s'+(i+1)));S.strategies=S.strategies.filter(x=>!del.has(x.id));if(!S.strategies.some(x=>x.id==='s29'))S.strategies.push({id:'s29',name:'營收獲利訊號（F）',mode:'all',k:2,conds:[C('revHigh',{n:12}),C('revYoY',{n:1,x:20}),C('epsYoY',{x:20}),C('maAbove',{n:20}),C('avgVol',{n:20,x:500}),C('notFund')]});if(!S.strategies.some(x=>x.id===S.cur))S.cur='s29';if(S.sop&&!S.strategies.some(x=>x.id===S.sop.strat))S.sop.strat='s29'}
 const save=()=>store.set(SK,S);
 const strat=()=>S.strategies.find(x=>x.id===S.cur)||S.strategies[0];
 
