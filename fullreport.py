@@ -47,11 +47,7 @@ def build(data, cfg, plan, profiles, private=True):
     if cyc:
         cl = cyc.split("\n")
         R["sections"].append({"title": "🔄 循環股谷底轉強", "intro": cl[1] if len(cl) > 1 else "", "items": [], "bullets": [x.strip("・ ") for x in cl[2:]]})
-    try:
-        import rocket
-        rk = rocket.scan(data, profiles)
-    except Exception:
-        rk = ""
+    rk = ""  # 飆股前兆 2026-12-22 策略總檢討停掉（10 年回測勝率 45%；使用者選「照建議全部改」），Word 也不放
     if rk:
         rl = rk.split("\n")
         R["sections"].append({"title": "🚀 飆股前兆", "intro": rl[1], "items": [], "bullets": [x.strip("・ ") for x in rl[3:] if x.strip()]})
