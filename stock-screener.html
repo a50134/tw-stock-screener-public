@@ -123,6 +123,7 @@ tr.row{cursor:pointer}
 tr.row:hover td{background:var(--surface2)}
 tr.row.sel td{background:var(--accent-soft)}
 .sid{font-family:var(--mono);color:var(--ink3);font-size:12px;margin-right:6px}
+.mav{display:inline-block;margin-right:8px;font-family:var(--mono);font-size:12px}.mav small{font-family:var(--sans);font-size:11px;margin-left:2px}
 /* 2026-11-29 使用者要的：股票代號和名稱用不同字型＋背景色區分，不傷眼（明體＋米黃底，深色模式用深棕底） */
 .stk{font-family:"Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif;font-weight:700;background:#FFF3D6;color:#68400F;border-radius:6px;padding:1px 7px;white-space:nowrap}
 .stk .sid{font-family:inherit;color:inherit;font-size:inherit;margin-right:5px}
@@ -427,6 +428,8 @@ td.wait{color:var(--amber)}
   table.mcard td:first-child::before,table.mcard td[colspan]::before,table.mcard td:not([data-label])::before{content:none}
   table.mcard td[colspan]{grid-column:1/-1;text-align:center}
   table.mcard td.why{grid-column:1/-1;min-width:0;max-width:none;font-size:13px}
+  table.mcard td.mas{grid-column:1/-1}
+  table.mcard .mav{font-size:13.5px;margin-right:12px}
   table.mcard tr.row.sel{background:var(--accent-soft)}
   table.mcard tr.row:hover td{background:transparent}
   table.mcard .star{font-size:20px;padding:0 4px 0 0}
@@ -1922,14 +1925,16 @@ function renderStats(){
   }else if(pn===1)h+=`<div class="hint">把「期間」的日期往前改，就能看這組條件選出的股票之後表現如何。</div>`;
   $('#stats').innerHTML=h;
 }
+/* 2026-12-22 使用者要「均線要顯示」：5／20／60 日均線，紅＝收盤在均線上、綠＝在均線下 */
+function maCell(s,t){const c=s.c[t];return [5,20,60].map(n=>{const m=ma(s,n)[t];if(!isFinite(m))return `<span class="mav miss">${n}日 —</span>`;const up=c>=m;return `<span class="mav ${up?'up':'down'}">${n}日 ${m.toFixed(m<100?2:1)}<small>${up?'上':'下'}</small></span>`}).join('')}
 function renderTable(){
   const act=RES._act,pn=RES._pn,bt=pn>1?RES.some(x=>x.retEnd>x.first):T<LAST,showM=strat().mode!=='all';
-  const cols=[{k:'name',n:'股票'},{k:'close',n:'收盤'},{k:'chg',n:'漲跌'},{k:'buy',n:'參考買進區間'},{k:'stop',n:'停損'},{k:'sig',n:'賣出／加碼訊號'},{k:'qty',n:'可買'},{k:'hc',n:'健檢'}];
+  const cols=[{k:'name',n:'股票'},{k:'close',n:'收盤'},{k:'chg',n:'漲跌'},{k:'buy',n:'參考買進區間'},{k:'stop',n:'停損'},{k:'sig',n:'賣出／加碼訊號'},{k:'qty',n:'可買'},{k:'hc',n:'健檢'},{k:'ma',n:'均線（收盤在上／下）'}];
   if(showM)cols.push({k:'match',n:'符合'});
   if(pn>1)cols.push({k:'days',n:'符合天數'},{k:'first',n:'首次符合'});
   act.forEach((c,i)=>{const n=colName(c);if(n)cols.push({k:'c'+i,n})});
   if(bt)cols.push({k:'ret',n:`持有報酬`});
-  const val=(x,k)=>k==='name'?x.s.id:k==='close'?x.s.c[T]:k==='chg'?x.chg:k==='match'?x.m:k==='ret'?x.ret:k==='days'?(x.days||0):k==='first'?(x.first??-1):k==='buy'?(x.pl?x.pl.lo:-1):k==='stop'?(x.pl?x.pl.stop:-1):k==='sig'?(x.sg.add-x.sg.sell):k==='hc'?x.hc.score:k==='qty'?(x.pl?(sizing(tick((x.pl.lo+x.pl.hi)/2),x.pl.stop)||{sh:0}).sh:-1):x.r[+k.slice(1)].v;
+  const val=(x,k)=>k==='name'?x.s.id:k==='close'?x.s.c[T]:k==='chg'?x.chg:k==='match'?x.m:k==='ret'?x.ret:k==='days'?(x.days||0):k==='first'?(x.first??-1):k==='buy'?(x.pl?x.pl.lo:-1):k==='stop'?(x.pl?x.pl.stop:-1):k==='sig'?(x.sg.add-x.sg.sell):k==='hc'?x.hc.score:k==='ma'?(x.s.c[T]/ma(x.s,20)[T]-1||0):k==='qty'?(x.pl?(sizing(tick((x.pl.lo+x.pl.hi)/2),x.pl.stop)||{sh:0}).sh:-1):x.r[+k.slice(1)].v;
   if(!cols.find(c=>c.k===sortKey))sortKey=bt?'ret':'chg';
   const W=S.view==='watch',src=W?RES._all.filter(x=>S.watch.includes(x.s.id)):RES;$('#watchN').textContent=S.watch.length||'';
   const rows=[...src].sort((a,b)=>{const A=val(a,sortKey),B=val(b,sortKey);if(sortKey==='name')return(A<B?-1:1)*-sortDir;return((A>B)-(A<B))*sortDir||((b.chg>a.chg)-(b.chg<a.chg))});
@@ -1940,7 +1945,7 @@ function renderTable(){
     {const pl=x.pl,sg=x.sg,fp=v=>v.toFixed(v<100?2:1);t+=pl?`<td class="${pl.state==='ok'?'':'wait'}" title="${esc(pl.note)}">${fp(pl.lo)}~${fp(pl.hi)}${pl.state==='ok'?'':' 等'}</td><td>${fp(pl.stop)}</td>`:'<td class="miss">—</td><td class="miss">—</td>';
       t+=`<td><span class="sg ${sg.sell?'sell':'zero'}">賣 ${sg.sell}</span><span class="sg ${sg.add?'add':'zero'}">加 ${sg.add}</span></td>`;
       {const z=pl?sizing(tick((pl.lo+pl.hi)/2),pl.stop):null;t+=`<td class="${z&&z.sh?'':'miss'}">${z?fmtSh(z.sh):'—'}</td>`}
-      t+=`<td><span class="gr g${x.hc.grade}">${x.hc.grade}</span> ${x.hc.score}</td>`}
+      t+=`<td><span class="gr g${x.hc.grade}">${x.hc.grade}</span> ${x.hc.score}</td><td class="mas">${maCell(s,T)}</td>`}
     if(showM)t+=`<td><span class="pill${x.m===act.length?' full':''}">${x.m}/${act.length}</span></td>`;
     if(pn>1)t+=x.days?`<td>${x.days}/${pn}</td><td>${D[x.first].slice(5)}</td>`:'<td class="miss">—</td><td class="miss">—</td>';
     act.forEach((c,i)=>{if(colName(c)){const r=x.r[i];t+=`<td class="${r.ok?'':'miss'}">${esc(r.t)}</td>`}});
@@ -2297,11 +2302,11 @@ function renderSOP(){if(!DATA)return;const P=S.sop;
   SOPRES={st:st.name,n1:s1.length,n2:s2.length,risk,rows:s3.map(({s,hc})=>{const px=+P.px[s.id]||0;return{s,hc,px,vd:verdict(s,T,px,risk)}})};
   // 給每日自動報告用：步驟 ④ 需要的價位（隔天早上開盤檢查會用到）
   window.__SOP={rescue:macroRescue(),cyc:cycList().map(({s,z,held})=>({id:s.id,name:s.name,close:z.c,verdict:z.v,lo:+z.lo.toFixed(2),hi:+z.hi.toFixed(2),buy:+z.buy.toFixed(2),sell:+z.sell.toFixed(2),lots:z.lots,years:z.years,held,news:z.news.slice(0,3).map(n=>n.title)})),date:D[T],risk,gapMax:P.gapMax,gapNo:P.gapNo,gapDown:P.gapDown,strategy:st.name,rows:SOPRES.rows.map(({s,hc,vd})=>({id:s.id,name:s.name,prev:s.c[T],grade:hc.grade,score:hc.score,lo:vd.pl?vd.pl.lo:null,hi:vd.pl?vd.pl.hi:null,chase:vd.chase??null,stop:vd.pl?vd.pl.stop:null,t1:vd.pl?vd.pl.t1:null,state:vd.pl?vd.pl.state:null,note:vd.pl?vd.pl.note:''}))};
-  $('#sopTbl').innerHTML=`<thead><tr><th>股票</th><th>健檢</th><th>主力(5日)</th><th>昨收</th><th>參考買進區間</th><th>不追價</th><th>停損</th><th>今日價格</th><th>判斷</th><th>理由</th><th>可買</th></tr></thead><tbody>`+
+  $('#sopTbl').innerHTML=`<thead><tr><th>股票</th><th>健檢</th><th>主力(5日)</th><th>昨收</th><th>均線（收盤在上／下）</th><th>參考買進區間</th><th>不追價</th><th>停損</th><th>今日價格</th><th>判斷</th><th>理由</th><th>可買</th></tr></thead><tbody>`+
     (s3.length?s3.map(({s,hc})=>{const px=+P.px[s.id]||0,vd=verdict(s,T,px,risk),pl=vd.pl;let q='—';if(pl&&(vd.v==='buy'||vd.v==='pre')){const z=sizing(px>0?px:tick((pl.lo+vd.chase)/2),pl.stop);if(z){q=fmtSh(risk==='高'&&vd.v==='buy'?Math.floor(z.sh/2):z.sh)}}
-      return `<tr class="row" data-sop="${s.id}"><td><span class="stk"><span class="sid">${s.id}</span>${esc(s.name)}</span></td><td><span class="gr g${hc.grade}">${hc.grade}</span> ${hc.score}</td><td>${(b=>b?`<span class="${b.d5.net>0?'up':b.d5.net<0?'down':''}">${b.verdict} ${(b.d5.net>0?'+':'')+b.d5.net.toLocaleString()}</span>`:'<span class="miss">—</span>')(bkOf(s.id,T))}</td><td>${fp2(s.c[T])}</td><td>${pl?fp2(pl.lo)+'～'+fp2(pl.hi):'—'}</td><td>${vd.chase?fp2(vd.chase):'—'}</td><td>${pl?fp2(pl.stop):'—'}</td>
+      return `<tr class="row" data-sop="${s.id}"><td><span class="stk"><span class="sid">${s.id}</span>${esc(s.name)}</span></td><td><span class="gr g${hc.grade}">${hc.grade}</span> ${hc.score}</td><td>${(b=>b?`<span class="${b.d5.net>0?'up':b.d5.net<0?'down':''}">${b.verdict} ${(b.d5.net>0?'+':'')+b.d5.net.toLocaleString()}</span>`:'<span class="miss">—</span>')(bkOf(s.id,T))}</td><td>${fp2(s.c[T])}</td><td class="mas">${maCell(s,T)}</td><td>${pl?fp2(pl.lo)+'～'+fp2(pl.hi):'—'}</td><td>${vd.chase?fp2(vd.chase):'—'}</td><td>${pl?fp2(pl.stop):'—'}</td>
         <td><input class="field num" type="number" step="any" data-px="${s.id}" value="${px||''}" placeholder="開盤價" aria-label="${esc(s.name)} 今日價格"></td><td><span class="vd ${vd.v}">${vd.t}</span></td><td class="why">${esc(vd.why)}</td><td>${q}</td></tr>`}).join('')
-      :`<tr><td colspan="11" style="text-align:center;color:var(--ink3);font-family:var(--sans);padding:18px">沒有股票通過全部步驟。可以換初篩策略、關掉部分淘汰條件，或降低健檢分數門檻。</td></tr>`)+'</tbody>';
+      :`<tr><td colspan="12" style="text-align:center;color:var(--ink3);font-family:var(--sans);padding:18px">沒有股票通過全部步驟。可以換初篩策略、關掉部分淘汰條件，或降低健檢分數門檻。</td></tr>`)+'</tbody>';
   renderCycBox();renderMacro();
 }
 $('#sopStrat').onchange=e=>{S.sop.strat=e.target.value;save();renderSOP()};
