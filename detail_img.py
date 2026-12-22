@@ -108,6 +108,96 @@ def card(d, y, head, F, act, measure=False, order=None, chart=None):
     return y + 24 - h0
 
 
+UP_C, DOWN_C = (209, 47, 47), (23, 138, 82)   # 台股習慣：紅漲綠跌
+FULL_ORDER = ["為何可能上漲", "營收", "籌碼", "技術面", "風險"]   # 完整卡：為何選這檔＋支撐的證據
+MINI_ORDER = ["為何可能上漲"]                                      # 精簡卡
+FACT_LBL = {"為何可能上漲": "為何選這檔", "營收": "營收", "籌碼": "籌碼", "技術面": "技術面", "風險": "風險"}
+
+
+def card2(d, y, head, F, act, r, s, t, measure=False, mini=False, chart=None):
+    """F 戰情室風格的股票卡（2026-12-22 使用者要求晚報排版參照 F 戰情室，並保留投資原因、為何選這檔）：
+    名稱＋代號＋產業標籤＋建議徽章 → 大字收盤價與漲跌（紅漲綠跌）→ 買進區間／停損／賣一半三格 → 走勢圖 → 為何選這檔（綠底）→ 營收、籌碼、技術面、風險"""
+    f, fb, fs = font(31), font(31, True), font(25)
+    m = re.match(r"【([^】]+)】\s*(.*)", head)
+    name = m.group(1) if m else head
+    px = re.search(r"收\s*([\d,\.]+)", head)
+    pc = re.search(r"([+-]\d+(?:\.\d+)?)%", head)
+    pct = float(pc.group(1)) if pc else 0.0
+    ind = (s.get("industry") or "").replace("業", "") if s else ""
+    state = r.get("state") if r else None
+    badge, bcol = ("可買", C["ok"]) if act.startswith("🟢") or state == "ok" else ("觀望", C["hold"]) if act.startswith("⚪") or state == "hold" else ("等拉回", C["wait"])
+    x0, x1 = PAD, W - PAD
+    tw = x1 - x0 - 44
+    # 高度
+    h = 20 + 56 + 74 + 96 + 18   # 標題列、價格列、三格、間隔
+    ch_h = 0
+    if chart:
+        ch_h = (chart_img.MINI_H if mini else chart_img.CHART_H) + 14
+    h += ch_h
+    rows_by = []
+    for k in (MINI_ORDER if mini else FULL_ORDER):
+        v = F.get(k)
+        if not v:
+            continue
+        v = clean(v.replace("🟢 ", "").replace("🟡 ", "").replace("⚪ ", ""))
+        if k in ("籌碼", "技術面"):  # 手機版只留前 3 個重點，其餘看 Word（太長手機不好讀）
+            v = "；".join(v.split("；")[:3])
+        ls = wrap(d, v, fb if k == "為何可能上漲" else f, tw - (0 if k == "為何可能上漲" else 130))
+        rows_by.append((k, ls))
+        h += len(ls) * LH + (48 if k == "為何可能上漲" else 14)
+    adv = clean(F.get("建議", "").replace("🟢 ", "").replace("🟡 ", "").replace("⚪ ", ""))
+    adv_ls = wrap(d, "建議：" + adv, fb, tw) if adv else []
+    h += len(adv_ls) * LH + (24 if adv_ls else 0) + 30
+    if measure:
+        return h
+    d.rounded_rectangle([x0, y, x1, y + h - 14], radius=18, fill="white", outline=C["line"], width=2)
+    yy = y + 20
+    tg = tag(d, x0 + 20, yy, name, 38, 56)
+    if ind:
+        d.rounded_rectangle([x0 + 20 + tg + 14, yy + 8, x0 + 20 + tg + 14 + int(d.textlength(ind, font=fs)) + 28, yy + 48], radius=8, fill=(228, 237, 252))
+        d.text((x0 + 20 + tg + 28, yy + 28), ind, font=fs, fill=(29, 95, 209), anchor="lm")
+    bw = int(d.textlength(badge, font=fb)) + 36
+    d.rounded_rectangle([x1 - 20 - bw, yy + 4, x1 - 20, yy + 52], radius=24, fill=bcol)
+    d.text((x1 - 20 - bw / 2, yy + 28), badge, font=fb, fill="white", anchor="mm")
+    yy += 66
+    pxv = px.group(1) if px else "—"
+    d.text((x0 + 22, yy + 34), pxv, font=font(58, True), fill=C["ink"], anchor="lm")
+    wpx = d.textlength(pxv, font=font(58, True))
+    d.text((x0 + 22 + wpx + 20, yy + 38), "%+.1f%%" % pct, font=font(36, True), fill=UP_C if pct > 0 else DOWN_C if pct < 0 else C["sub"], anchor="lm")
+    yy += 84
+    tiles = [("買進區間", "%s～%s" % (analysis.px(r["lo"]), analysis.px(r["hi"])) if r else "—"), ("停損", analysis.px(r["stop"]) if r else "—"),
+             ("賣一半（+10%）", analysis.px(r["t1"]) if r and r.get("t1") else "—")]
+    ws = [(x1 - x0 - 40 - 24) * a for a in (0.42, 0.26, 0.32)]
+    xx = x0 + 20
+    for (lb, v), w in zip(tiles, ws):
+        d.rounded_rectangle([xx, yy, xx + w, yy + 90], radius=10, fill=(243, 246, 250))
+        d.text((xx + w / 2, yy + 24), lb, font=fs, fill=C["sub"], anchor="mm")
+        d.text((xx + w / 2, yy + 62), v, font=font(33, True), fill=C["ink"], anchor="mm")
+        xx += w + 12
+    yy += 108
+    if chart:
+        chart_img.draw(d, x0 + 14, yy, x1 - x0 - 28, chart_img.MINI_H if mini else chart_img.CHART_H, *chart)
+        yy += ch_h
+    for k, ls in rows_by:
+        if k == "為何可能上漲":
+            bh = len(ls) * LH + 40
+            d.rounded_rectangle([x0 + 14, yy, x1 - 14, yy + bh], radius=10, fill=C["why"])
+            d.text((x0 + 30, yy + 8), "為何選這檔", font=fs, fill=C["ok"])
+            for i, ln in enumerate(ls):
+                d.text((x0 + 30, yy + 44 + i * LH - 8), ln, font=fb, fill=C["ink"])
+            yy += bh + 8
+        else:
+            d.text((x0 + 30, yy), FACT_LBL.get(k, k), font=fb, fill=C["sub"])
+            for i, ln in enumerate(ls):
+                d.text((x0 + 30 + 130, yy + i * LH), ln, font=f, fill=C["ink"])
+            yy += len(ls) * LH + 14
+    if adv_ls:
+        yy += 6
+        for i, ln in enumerate(adv_ls):
+            d.text((x0 + 30, yy + i * LH), ln, font=fb, fill=bcol)
+    return h
+
+
 TCOLS = [("股票", 330), ("收盤", 130), ("買進區間", 260), ("停損", 140), ("賣一半", 164)]  # 加起來 1024＝圖寬扣左右留白
 
 
@@ -162,7 +252,7 @@ def table(d, y, rows, measure=False, n_hold=0):
 
 def clean(x):
     """圖上字型沒有 emoji：去掉表情符號"""
-    return re.sub(r"[\U0001F000-\U0001FFFF\u2600-\u27BF\uFE0F]", "", x).strip()
+    return re.sub(r"[\U0001F000-\U0001FFFF\u2600-\u27BF\uFE0F]", "", x).replace("\u2212", "-").replace("\u2013", "-").strip()
 
 
 def cycle_notes(text):
@@ -296,9 +386,12 @@ def build(plan, data, profiles, n_img=4, top_ok=8, top_wait=5, notes=None):
     for kind, rows in (("full", full), ("mini", mini)):
         for r in rows:
             h, F, ch = item(r)
-            o = None if kind == "full" else MINI
-            ch = ch if len([x for x in (ch[0].get("c") or [])[: ch[1] + 1] if x]) >= 10 else None  # 每檔都放走勢圖（資料太少的不放）
-            blocks.append((card(tmp, 0, h, F, F["建議"], True, o, ch), lambda d, y, h=h, F=F, o=o, ch=ch: card(d, y, h, F, F["建議"], False, o, ch)))
+            s_, t_, r_ = ch
+            ch = ch if len([x for x in (s_.get("c") or [])[: t_ + 1] if x]) >= 10 else None  # 每檔都放走勢圖（資料太少的不放）
+            mini_ = kind == "mini"
+            chart = (s_, t_, r_) if ch else None
+            blocks.append((card2(tmp, 0, h, F, F["建議"], r_, s_, t_, True, mini_, chart),
+                           lambda d, y, h=h, F=F, r_=r_, s_=s_, t_=t_, mini_=mini_, chart=chart: card2(d, y, h, F, F["建議"], r_, s_, t_, False, mini_, chart)))
     # 依序裝進最多 n_img 張；每張扣掉標題 120＋頁尾 60
     pages, cur, used = [], [], 0
     for bh, fn in blocks:
@@ -318,7 +411,7 @@ def build(plan, data, profiles, n_img=4, top_ok=8, top_wait=5, notes=None):
     for n, part in enumerate(pages, 1):
         foot = "還有 %d 則放不下，請按「打開完整報告」看 Word。" % left if left and n == len(pages) else ""
         H = 140 + sum(bh for bh, _ in part) + (130 if foot else 80)
-        im = Image.new("RGB", (W, H), "white")
+        im = Image.new("RGB", (W, H), (243, 245, 248))
         d = ImageDraw.Draw(im)
         d.text((PAD, 22), "條件選股室｜推薦與原因（%d/%d）" % (n, len(pages)), font=font(42, True), fill=C["head"])
         d.text((PAD, 84), "%s 收盤｜國際風險：%s｜營收獲利訊號（F）" % (date, plan.get("risk", "—")), font=font(28), fill=C["sub"])
