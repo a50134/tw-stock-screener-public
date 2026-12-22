@@ -211,7 +211,7 @@ def main():
                     extra = json.load(open(sys.argv[sys.argv.index("--extra") + 1], encoding="utf-8"))
                 except Exception as e:
                     print("額外訊息讀取失敗，只發文字：", e, file=sys.stderr)
-            if "--images-only" in sys.argv and any(m.get("type") == "image" for m in extra):
+            if "--images-only" in sys.argv and any(m.get("type") in ("image", "flex") for m in extra):
                 text = ""  # 只發圖片＋按鈕（圖片產生失敗時才照常發文字）
             send_line(token, to, text, bc, extra)
             print("已送到 LINE" + ("（所有好友）" if bc else ""))

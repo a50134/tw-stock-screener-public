@@ -623,12 +623,25 @@ def main():
             pub = next((u for n, u in links.items() if "分享版" in n and n.endswith(".docx")), None)
             mine = next((u for n, u in links.items() if n.endswith(".docx") and "分享版" not in n), None)
             ex_pub = pics + [b for b in [pub and button(pub, "📄 完整報告（%s）" % expect, with_f=True)] if b]
+            if fboard.startswith("https://"):  # 2026-12-22 使用者要求：LINE 只發按鈕（不發圖、不發文字），報告改看網頁
+                base = fboard.split("#")[0]
+                rows = [{"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": "打開今晚報告（%s）" % expect, "uri": base + "#report"}},
+                        {"type": "button", "style": "secondary", "action": {"type": "uri", "label": "F 訊號名單", "uri": base + "#f"}}]
+                if pub and len(pub) <= 1000:
+                    rows.append({"type": "button", "style": "secondary", "action": {"type": "uri", "label": "Word 完整報告", "uri": pub}})
+                ex_pub = [{"type": "flex", "altText": "條件選股室｜%s 報告" % expect, "contents": {"type": "bubble",
+                           "body": {"type": "box", "layout": "vertical", "contents": [
+                               {"type": "text", "text": "條件選股室", "weight": "bold", "size": "lg"},
+                               {"type": "text", "text": "%s 的推薦、原因與 K 線圖都在網頁裡" % expect, "size": "sm", "color": "#666666", "wrap": True},
+                               {"type": "text", "text": "網頁約晚上 23:45 前後更新；較早打開可能是前一晚的內容", "size": "xs", "color": "#999999", "wrap": True, "margin": "md"}]},
+                           "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": rows}}}]
+                pics = []
             ex_priv = [b for b in [mine and button(mine, "📄 你的完整報告（含持股）")] if b]
             for name, ex in (("line_extra.json", ex_pub), ("line_extra_private.json", ex_priv)):
                 with open(os.path.join(DIR, name), "w", encoding="utf-8") as f:
                     json.dump(ex, f, ensure_ascii=False)
-            log("LINE 附加：圖卡 %d 張、按鈕 %d 個" % (len(pics), len(ex_pub) - len(pics)))
-            if imgs and not pics:
+            log("LINE 附加：圖卡 %d 張、其他 %d 則" % (len(pics), len(ex_pub) - len(pics)))
+            if imgs and not pics and not ex_pub:
                 log("⚠️ 圖卡有產生但拿不到 Discord 檔案網址，LINE 只會發文字；Discord 回傳的檔名：", list(links))
         except Exception as e:
             log("LINE 圖片／按鈕準備失敗，只發文字：", e)
