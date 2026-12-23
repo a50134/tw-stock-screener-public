@@ -88,6 +88,8 @@ td, th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(
 .advice { font-weight: 700; font-size: .92rem; }
 .advice.ok { color: var(--down); } .advice.wait { color: #b07814; } .advice.hold { color: var(--muted); }
 svg.sp { width: 100%; height: auto; display: block; }
+.leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.leg i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
 .notes li { margin-bottom: 6px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
@@ -146,6 +148,7 @@ svg.sp { width: 100%; height: auto; display: block; }
     return cache[name];
   }
   /* 標準 K 線圖：左邊價格刻度、下面日期、K 棒（紅漲綠跌）、20 日均線、成交量；個股另畫買進區間（綠帶）與停損線 */
+  var MAS = [['5', '#9646aa', '5日'], ['20', '#b07814', '月線'], ['60', '#2864c8', '季線'], ['240', '#8a8a8a', '年線']];
   function fmtp(v) { return v >= 1000 ? Math.round(v).toString() : v >= 100 ? v.toFixed(1) : v.toFixed(2); }
   function candle(K, dates, opt) {
     opt = opt || {};
@@ -180,26 +183,42 @@ svg.sp { width: 100%; height: auto; display: block; }
       var vh = k[4] / vmax * (VH - 4);
       s += '<rect x="' + (x - cw / 2).toFixed(1) + '" y="' + (vy0 + VH - vh).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + vh.toFixed(1) + '" fill="' + col + '" opacity="0.55"/>';
     });
-    var ma = '', st = false;   // 20 日均線
-    K.forEach(function (k, i) {
-      var w = K.slice(Math.max(0, i - 19), i + 1).filter(Boolean);
-      if (!k || w.length < 20) { st = false; return; }
-      var m = w.reduce(function (a, b) { return a + b[3]; }, 0) / w.length;
-      ma += (st ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(m).toFixed(1); st = true;
-    });
-    s += '<path d="' + ma + '" fill="none" stroke="#c98a1b" stroke-width="1.2"/>';
+    var leg = '';
+    if (opt.ma) {   // 均線（2026-12-23 使用者：K 線圖要加入均線）：跟 LINE 圖卡同色，5 日紫、月線橘、季線藍、年線灰
+      MAS.forEach(function (m) {
+        var v = opt.ma[m[0]];
+        if (!v || !v.some(function (y) { return y != null; })) return;
+        var d = '', st = false, last = null;
+        v.forEach(function (y, i) {
+          if (y == null || i >= n) { st = false; return; }
+          d += (st ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(y).toFixed(1); st = true; last = y;
+        });
+        s += '<path d="' + d + '" fill="none" stroke="' + m[1] + '" stroke-width="1.3"/>';
+        if (last != null) leg += '<span><i style="background:' + m[1] + '"></i>' + m[2] + ' ' + fmtp(last) + '</span>';
+      });
+    } else {
+      var ma = '', st = false;   // 舊資料沒有均線：用 K 棒自己算 20 日均線
+      K.forEach(function (k, i) {
+        var w = K.slice(Math.max(0, i - 19), i + 1).filter(Boolean);
+        if (!k || w.length < 20) { st = false; return; }
+        var m = w.reduce(function (a, b) { return a + b[3]; }, 0) / w.length;
+        ma += (st ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(m).toFixed(1); st = true;
+      });
+      s += '<path d="' + ma + '" fill="none" stroke="#b07814" stroke-width="1.2"/>';
+      leg = '<span><i style="background:#b07814"></i>月線</span>';
+    }
     s += '<text x="' + L + '" y="' + (vy0 + 9) + '" font-size="8" fill="var(--muted)">成交量</text>';
-    return '<svg class="sp" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="K 線圖">' + s + '</svg>';
+    return '<svg class="sp" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="K 線圖">' + s + '</svg>' + (leg ? '<div class="leg">' + leg + '</div>' : '');
   }
   function spark(x, dates) {
-    if (x.k) return candle(x.k, dates || [], {stop: x.stop, lo: x.lo, hi: x.hi});
+    if (x.k) return candle(x.k, dates || [], {stop: x.stop, lo: x.lo, hi: x.hi, ma: x.ma});
     return '';
   }
-  function mkt(M) { return M.k ? candle(M.k, M.dates || [], {w: 640, h: 300}) : ''; }
+  function mkt(M) { return M.k ? candle(M.k, M.dates || [], {w: 640, h: 300, ma: M.ma}) : ''; }
   var filt = 'all';
   function renderR(R) {
     setAsof(R.date);
-    var h = '<section class="panel"><h2>大盤（0050）</h2>' + (R.market ? '<p class="sub">' + esc(R.market.note) + '</p>' + mkt(R.market) + '<p class="note">K 棒紅漲綠跌，橘線＝20 日均線，下方是成交量（近 120 個交易日）</p>' : '<p class="empty">沒有大盤資料。</p>') +
+    var h = '<section class="panel"><h2>大盤（0050）</h2>' + (R.market ? '<p class="sub">' + esc(R.market.note) + '</p>' + mkt(R.market) + '<p class="note">K 棒紅漲綠跌，彩色線是均線，下方是成交量（近 120 個交易日）</p>' : '<p class="empty">沒有大盤資料。</p>') +
       '<p class="mood">國際風險：<b>' + esc(R.risk || '—') + '</b></p></section>';
     if ((R.notes || []).length) h += '<section class="panel"><h2>今晚重點</h2><ul class="plain notes">' + R.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></section>';
     var cnt = {ok: 0, wait: 0, hold: 0};
@@ -234,7 +253,7 @@ svg.sp { width: 100%; height: auto; display: block; }
         (M.pct != null ? '<div class="kv"><b class="' + cls(M.pct) + '">' + sgn(M.pct) + '</b><span>比昨天收盤</span></div>' : '') +
         '<div class="kv"><b>' + esc(A.risk || '—') + '</b><span>國際風險</span></div></div>';
       if (M.note) h += '<p class="sub">昨晚：' + esc(M.note) + '</p>';
-      if (M.k) h += candle(M.k, M.dates || [], {w: 640, h: 300}) + '<p class="note">K 棒紅漲綠跌，最右邊一根是今天開盤到 09:01 的價，橘線＝20 日均線</p>';
+      if (M.k) h += candle(M.k, M.dates || [], {w: 640, h: 300, ma: M.ma}) + '<p class="note">K 棒紅漲綠跌，最右邊一根是今天開盤到 09:01 的價（均線畫到昨天收盤）</p>';
     } else h += '<p class="empty">沒有大盤資料。</p>';
     if (A.core) h += '<p class="mood">' + esc(A.core) + '</p>';
     if (A.rescue) h += '<p class="mood">🛡️ ' + esc(A.rescue) + '</p>';
@@ -259,7 +278,7 @@ svg.sp { width: 100%; height: auto; display: block; }
           '<div>' + (x.ind ? '<span class="tag">' + esc(x.ind) + '</span> ' : '') + '<span class="tag">' + esc(S.name || x.src) + '</span></div>' +
           '<div><span class="sub">開盤 </span><span class="px">' + (x.open != null ? fmtp(x.open) : '—') + '</span> ' + (x.pct != null ? '<span class="' + cls(x.pct) + '">' + sgn(x.pct) + '</span>' : '') + '</div>' +
           '<div class="lv"><div><small>' + first[0] + '</small>' + first[1] + '</div><div><small>停損</small>' + (x.stop != null ? fmtp(x.stop) : '—') + '</div><div><small>' + (x.src === 'cycle' ? '目標' : '賣一半') + '</small>' + (x.t1 != null ? fmtp(x.t1) : '—') + '</div></div>' +
-          (x.k ? candle(x.k, x.dates || [], {stop: x.stop, lo: x.lo, hi: x.hi}) : '') +
+          (x.k ? candle(x.k, x.dates || [], {stop: x.stop, lo: x.lo, hi: x.hi, ma: x.ma}) : '') +
           '<div class="advice ' + esc(x.state) + '">今天：' + esc(x.line || '—') + '</div>' +
           '<div class="strat"><b>選股策略：' + esc(S.name || x.src) + '</b>' + (S.ref ? '<p class="refn">' + esc(S.ref) + '</p>' : '') +
           '<ul>' + (S.cond || []).map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' + (S.bt ? '<p class="note" style="margin:4px 0 0">' + esc(S.bt) + '</p>' : '') + '</div>' +
