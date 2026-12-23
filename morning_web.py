@@ -60,6 +60,11 @@ def kbar_today(k, dates, today, o, z):
     return k + [[o, max(o, c), min(o, c), c, 0]], (dates or []) + [today]
 
 
+def ma_today(ma, k):
+    """均線接上今天那根 K 棒：今天還沒收盤，均線留空（圖上畫到昨天）"""
+    return {n: v + [None] * (len(k or []) - len(v)) for n, v in (ma or {}).items()} if ma and k else None
+
+
 def build(P, R, q, pre="", rl=None, verdict=None, when_price=None, now=None):
     """P＝sop_plan.json、R＝前一晚 report.json（日期要對得上 P）、q＝{代號: (開盤, 最新, 昨收)}；
     verdict／when_price 用 morning_check 的同名函式（可買名單的判斷跟 LINE 圖卡一樣）"""
@@ -82,7 +87,7 @@ def build(P, R, q, pre="", rl=None, verdict=None, when_price=None, now=None):
         k, kd = kbar_today(x.get("k"), dates, today, px, z)
         it = {"id": x["id"], "name": x.get("name") or r.get("name", ""), "ind": x.get("ind", ""), "src": "f", "open": px, "prev": prev,
               "pct": round((px / prev - 1) * 100, 2) if px and prev else None, "lo": r["lo"], "hi": r["hi"], "stop": r["stop"], "t1": r.get("t1"),
-              "k": k, "dates": kd, "why": f.get("為何可能上漲", ""), "f": {kk: f[kk] for kk in ("營收", "籌碼", "技術面", "風險") if f.get(kk)}}
+              "k": k, "dates": kd, "ma": ma_today(x.get("ma"), k), "why": f.get("為何可能上漲", ""), "f": {kk: f[kk] for kk in ("營收", "籌碼", "技術面", "風險") if f.get(kk)}}
         hold = r.get("state") == "hold"
         if px is None:
             it["state"], it["line"] = "none", "還沒有開盤價，等開盤後自己看區間 %s～%s" % (fmt(r["lo"]), fmt(r["hi"]))
@@ -109,7 +114,7 @@ def build(P, R, q, pre="", rl=None, verdict=None, when_price=None, now=None):
         k, kd = kbar_today(p.get("bars"), dates, today, px, z)
         it = {"id": p["id"], "name": p.get("name", ""), "ind": p.get("ind", ""), "src": kname, "open": px, "prev": prev,
               "pct": round((px / prev - 1) * 100, 2) if px and prev else None, "lo": p.get("lo"), "hi": p.get("max"), "stop": p.get("stop"), "t1": p.get("t1"),
-              "k": k, "dates": kd, "why": p.get("why", ""), "f": {}}
+              "k": k, "dates": kd, "ma": ma_today(p.get("ma"), k), "why": p.get("why", ""), "f": {}}
         mode = p.get("mode")
         if mode == "watch":
             it["state"], it["line"] = "watch", "今天不買：" + (p.get("next") or "先觀察")
@@ -135,5 +140,5 @@ def build(P, R, q, pre="", rl=None, verdict=None, when_price=None, now=None):
     if m or o:
         mk, md = kbar_today((m or {}).get("k"), (m or {}).get("dates"), today, o or z, z)
         out["market"] = {"open": o or z, "prev": y, "pct": round(((o or z) / y - 1) * 100, 2) if (o or z) and y else None,
-                         "note": (m or {}).get("note", ""), "k": mk, "dates": md}
+                         "note": (m or {}).get("note", ""), "k": mk, "dates": md, "ma": ma_today((m or {}).get("ma"), mk)}
     return out

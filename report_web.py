@@ -25,6 +25,19 @@ def sma(c, n, t):
     return out
 
 
+def ma_win(c, t, w, periods=(5, 20, 60)):
+    """網頁 K 線圖的均線（2026-12-23 使用者：K 線圖要加入均線，跟 LINE 圖卡一樣 5 日／月線／季線，大盤加年線）：
+    回傳 {"5": [...], "20": [...], ...}，對齊近 w 天的 K 棒；資料不足 n 天的那天是 None（跟 chart_img._ma 一樣）"""
+    out = {}
+    for n in periods:
+        L = []
+        for i in range(max(0, t - w + 1), t + 1):
+            x = [v for v in c[max(0, i - n + 1):i + 1] if v]
+            L.append(round(sum(x) / len(x), 2) if len(x) >= n else None)
+        out[str(n)] = L
+    return out
+
+
 def kbars(s, t, n):
     """近 n 日 K 棒 [開, 高, 低, 收, 量(張)]；缺值的天用收盤補成一條線"""
     out = []
@@ -67,7 +80,7 @@ def build(plan, data, profiles, notes=None):
         items.append({"id": r["id"], "name": (m.group(1).split(" ", 1)[1] if m and " " in m.group(1) else s.get("name", "")), "ind": (s.get("industry") or "").replace("業", ""),
                       "state": state, "close": float(px.group(1).replace(",", "")) if px else c[t], "pct": float(pc.group(1)) if pc else 0.0,
                       "lo": r["lo"], "hi": r["hi"], "stop": r["stop"], "t1": r.get("t1"),
-                      "spark": [round(x, 2) if x else None for x in c[max(0, t - 59):t + 1]], "ma20": sma(c, 20, t), "k": kbars(s, t, 60),
+                      "spark": [round(x, 2) if x else None for x in c[max(0, t - 59):t + 1]], "ma20": sma(c, 20, t), "k": kbars(s, t, 60), "ma": ma_win(c, t, 60),
                       "f": f, "advice": clean(adv.replace("🟢 ", "").replace("🟡 ", "").replace("⚪ ", ""))})
     out = {"date": plan.get("date") or data.get("asOf", ""), "risk": plan.get("risk", ""), "items": items, "dates": data["dates"][max(0, t - 59):t + 1],
            "notes": [detail_img.clean(n) for n in (notes or [])]}
@@ -75,12 +88,12 @@ def build(plan, data, profiles, notes=None):
     for p in plan.get("extra") or []:
         s = by.get(p.get("id"))
         if s:
-            ex.append(dict(p, ind=(s.get("industry") or "").replace("業", ""), bars=kbars(s, t, 60)))  # k 是策略代號，K 棒放 bars
+            ex.append(dict(p, ind=(s.get("industry") or "").replace("業", ""), bars=kbars(s, t, 60), ma=ma_win(s.get("c") or [], t, 60)))  # k 是策略代號，K 棒放 bars
     out["extra"] = ex
     m0 = by.get("0050")
     if m0 and len([v for v in (m0.get("c") or [])[: t + 1] if v]) >= 60:
         mc = m0["c"]
-        out["market"] = {"note": chart_img.market_note(m0, t), "k": kbars(m0, t, 120), "dates": data["dates"][max(0, t - 119):t + 1], "c": [round(x, 2) if x else None for x in mc[max(0, t - 119):t + 1]],
+        out["market"] = {"note": chart_img.market_note(m0, t), "k": kbars(m0, t, 120), "ma": ma_win(m0["c"], t, 120, (5, 20, 60, 240)), "dates": data["dates"][max(0, t - 119):t + 1], "c": [round(x, 2) if x else None for x in mc[max(0, t - 119):t + 1]],
                          "ma20": sma(mc, 20, t) if False else [round(sum(y for y in mc[max(0, i - 19):i + 1] if y) / max(1, len([y for y in mc[max(0, i - 19):i + 1] if y])), 2) for i in range(max(0, t - 119), t + 1)],
                          "ma60": [round(sum(y for y in mc[max(0, i - 59):i + 1] if y) / max(1, len([y for y in mc[max(0, i - 59):i + 1] if y])), 2) for i in range(max(0, t - 119), t + 1)]}
     return out
