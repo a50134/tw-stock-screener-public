@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main   # 取最新版（排隊等候期間前一次執行可能已存入「今天已發送」的記錄）
+          ref: ${{ github.ref_name }}   # 取這個分支的最新版（排程是 main；排隊等候期間前一次執行可能已存入「今天已發送」的記錄）
       - name: 取私人資料（持股、買賣紀錄放在私人專案，不公開）
         if: env.PRIVATE_REPO_TOKEN != ''
         uses: actions/checkout@v4
