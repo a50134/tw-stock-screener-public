@@ -31,6 +31,18 @@ DROP = -0.10      # 個股 5 日跌幅門檻
 WINDOW = 30       # 大跌後追蹤幾個交易日
 TOP = 8
 LOTS = (0.3, 0.3, 0.4)
+PICKS = []  # 2026-12-23 早上檢查網頁：每晚各段落列出的股票（結構化），daily_run 存進 sop_plan.json 的 extra，早上用開盤價判斷
+
+
+def num(p):
+    """tick() 的字串轉回數字"""
+    return float(str(p).replace(",", ""))
+
+
+def rec(k, x, t, why, mode="buy", buy_max=None, stop=None, t1=None, nxt=""):
+    """記一檔給早上檢查網頁用（k＝策略代號，見 strat_info.STRAT）"""
+    PICKS.append({"k": k, "id": x["id"], "name": x.get("name", ""), "close": x["c"][t], "why": why, "mode": mode,
+                  "max": num(buy_max) if buy_max else None, "stop": num(stop) if stop else None, "t1": num(t1) if t1 else None, "next": nxt})
 
 
 def r5(c, t):
@@ -473,6 +485,7 @@ def nightly(data, reg=None):
         if warn:
             done, nxt, today = "系統性衰退警訊", "先不買，只觀察", ""
         L.append("・%s %s %s｜%s｜%s，下一步：%s%s" % (s["id"], s["name"], exits.px(s["c"][t]), why, done, nxt, today))
+        rec("nightly", s, t, why, "watch", stop=tick(s["c"][t] * (1 - STOP_PCT)), nxt="%s，下一步：%s%s" % (done, nxt, today))
     L.append("跌破這波最低價再低 5% 就不再加碼（汰弱留強）；停損：買進價 −15%（逆勢買波動大，−8% 容易在反彈前被洗掉，所以分 3 批、每批少買）。")
     return "\n".join(L)
 
@@ -609,10 +622,14 @@ def deep_rebound(data, reg=None, top=150, look=10):
         L.append("・🟢 %s %s 收 %s 站回 5 日線 %s（離年線 %+.0f%%）➜ %s 09:00 開盤%s，停損 %s（−15%%）" % (
             x["id"], x["name"], exits.px(c[t]), exits.px(ma(c, 5, t)), b * 100, nd,
             "先不買（衰退警訊）" if warn else "買第 1 批 30%%，掛 %s 以下、開盤大漲 3%% 以上不追" % tick(c[t] * 1.02), tick(c[t] * (1 - STOP_PCT))))
+        rec("deep_rebound", x, t, "收盤站回 5 日線 %s（離年線 %+.0f%%）" % (exits.px(ma(c, 5, t)), b * 100), "watch" if warn else "buy",
+            buy_max=tick(c[t] * 1.02), stop=tick(c[t] * (1 - STOP_PCT)), nxt="系統性衰退警訊，先不買、只觀察" if warn else "")
     for b, x in sorted(wait, key=lambda z: z[0])[:8]:
         c = x["c"]
         L.append("・⏳ %s %s 收 %s（離年線 %+.0f%%）➜ 等收盤站回 5 日線 %s 以上，隔天開盤才買" % (
             x["id"], x["name"], exits.px(c[t]), b * 100, exits.px(ma(c, 5, t))))
+        rec("deep_rebound", x, t, "跌深（離年線 %+.0f%%），還沒站回 5 日線" % (b * 100), "watch", stop=tick(c[t] * (1 - STOP_PCT)),
+            nxt="等收盤站回 5 日線 %s 以上，隔天開盤才買" % exits.px(ma(c, 5, t)))
     if done:
         L.append("・已在前幾天站回 5 日線（第 1 批已觸發，沒買到不追）：" + "、".join("%s（%s）" % (x["name"], D[k][5:]) for _, x, k in sorted(done, key=lambda z: z[0])[:8]))
     L.append("規則：站回 5 日線才買第 1 批 30%，第 2 批等站穩月線、第 3 批等帶量長紅；停損買進價 −15%，抱 20～60 天。回測：抱 20 天勝率 68%、平均 +7.7%；抱 60 天 73%、+17%（隨便買 54%、+5%）")
@@ -670,6 +687,7 @@ def morning_star(data, reg=None, min_vol=500, top=8):
         c = x["c"]
         L.append("・%s %s 收 %s（5 日 %+.0f%%、%s）➜ %s 開盤買，掛 %s 以下（開盤大漲 3%% 以上不追），停損 %s（−12%%），漲到 %s（+10%%）先賣一半" % (
             x["id"], x["name"], exits.px(c[t]), d5 * 100, kind, nd, tick(c[t] * 1.02), tick(c[t] * 0.88), tick(c[t] * 1.10)))
+        rec("morning_star", x, t, "5 日 %+.0f%%、出現%s" % (d5 * 100, kind), "ref", buy_max=tick(c[t] * 1.02), stop=tick(c[t] * 0.88), t1=tick(c[t] * 1.10))
     L.append("規則：大盤弱時股票跌深後出現晨星／早晨十字星，回測（2014～2026 全市場含已下市）大盤在月線下勝率 67%、平均 +3.3%；"
              "事件集中在急跌日，單檔不超過資金 1 成、分批買。賣法：停損 −12%，漲 10% 先賣一半、剩下停損拉到成本、從最高點回落 10% 賣，最多抱 40 天。")
     return "\n".join(L)
@@ -719,6 +737,8 @@ def weak_dip(data, reg=None, min_vol=500, top=8):
         c = x["c"]
         L.append("・%s %s 收 %s（離年線 %+.0f%%）➜ %s 開盤買，掛 %s 以下（開盤大漲 3%% 以上不追），停損 %s（−12%%），漲到 %s（+10%%）先賣一半" % (
             x["id"], x["name"], exits.px(c[t]), d * 100, nd, tick(c[t] * 1.02), tick(c[t] * 0.88), tick(c[t] * 1.10)))
+        rec("weak_dip", x, t, "大盤急跌日收盤在年線下 %.0f%%" % (-d * 100), "watch" if warn else "buy", buy_max=tick(c[t] * 1.02), stop=tick(c[t] * 0.88), t1=tick(c[t] * 1.10),
+            nxt="系統性衰退警訊，更要小量" if warn else "")
     L.append("規則：大盤急跌那天，跌到年線下 20% 以上的股票，回測（2014～2026 全市場含已下市）勝率 78%、平均 +8.6%，但事件集中在少數急跌月份；"
              "單檔不超過資金 5%、全部不超過 20%。賣法：停損 −12%，漲 10% 先賣一半、剩下停損拉到成本、從最高點回落 10% 賣，最多抱 40 天。")
     return "\n".join(L)
@@ -768,6 +788,7 @@ def handoff(data, min_vol=500, top=8):
             c = x["c"]
             L.append("・🟢 %s %s 收 %s（融資 3 天 %+.0f%%、外資＋投信 3 天買 %s 張）➜ %s 開盤買，開高 3%% 以上不追，停損 %s（−8%%），抱 20 天" % (
                 x["id"], x["name"], exits.px(c[t]), mr * 100, "{:,}".format(int(inst)), nd, tick(c[t] * 0.92)))
+            rec("handoff", x, t, "融資 3 天 %+.0f%%、外資＋投信 3 天買 %s 張" % (mr * 100, "{:,}".format(int(inst))), stop=tick(c[t] * 0.92))
     if B:
         L.append("🚀 反彈日先站回前一天高點（＋投信買、融資減）：%d 檔。回測之後 20 天上漲 56%%、平均 +4.3%%；沒站回的只有 42%%" % len(B))
         for r, x in sorted(B, key=lambda z: -z[0])[:top]:

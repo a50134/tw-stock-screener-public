@@ -9,6 +9,10 @@ on:
         description: '測試：立刻用目前價格判斷，只印結果不發送'
         type: boolean
         default: true
+      web:
+        description: '測試時也把早上檢查網頁資料（am.json）存進 site-data'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -49,9 +53,24 @@ jobs:
       - name: 測試開盤前觀察的資料來源（只在手動測試時）
         if: inputs.test
         run: python premarket.py --debug || true
-      - name: 取全市場行情（偵測颱風假等臨時休市）
-        run: git fetch -q --depth 1 origin site-data && git show FETCH_HEAD:market_hist.json > market_hist.json || rm -f market_hist.json
+      - name: 取全市場行情（偵測颱風假等臨時休市）＋昨晚報告網頁資料（早上檢查網頁用）
+        run: |
+          git fetch -q --depth 1 origin site-data && git show FETCH_HEAD:market_hist.json > market_hist.json || rm -f market_hist.json
+          git show FETCH_HEAD:report.json > report.json 2>/dev/null || rm -f report.json
       - run: python morning_check.py ${{ inputs.test && '--now --dry-run --force' || '' }}
+      - name: 早上檢查網頁資料存進 site-data（F 訊號戰情室「早上檢查」分頁讀 am.json；只有選股與行情，沒有持股）
+        if: success() && (!inputs.test || inputs.web)
+        run: |
+          [ -f am.json ] || { echo "沒有產生 am.json"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3; do
+            rm -rf /tmp/sd; git worktree prune
+            git fetch -q --depth 1 origin site-data && git worktree add -q --detach /tmp/sd FETCH_HEAD || { sleep 5; continue; }
+            cp am.json /tmp/sd/am.json
+            (cd /tmp/sd && git add am.json && { git commit -qm "早上檢查網頁資料 $(date +%F)" || exit 0; } && git push -q origin HEAD:site-data) && break
+            sleep 5
+          done
       - name: 記錄今天已發送
         if: success()
         run: |

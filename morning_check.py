@@ -143,6 +143,43 @@ def rescue_lines(P, q):
     return out
 
 
+def load_report(P):
+    """前一晚晚報網頁的資料（morning.yml 從 site-data 取 report.json；日期要是名單那天）"""
+    rp = os.path.join(DIR, "report.json")
+    try:
+        R = json.load(open(rp, encoding="utf-8")) if os.path.exists(rp) else None
+    except Exception:
+        R = None
+    return R if R and R.get("date") == P.get("date") else None
+
+
+def web_ids(P, R):
+    """早上檢查網頁要抓開盤價的股票：晚報網頁的每一檔＋其他策略段落的股票＋0050"""
+    ids = [x["id"] for x in (R or {}).get("items") or []] or [r["id"] for r in P.get("rows", []) if not str(r["id"]).startswith("00")]
+    ids += [p["id"] for p in (R or {}).get("extra") or P.get("extra") or []]
+    return list(dict.fromkeys(["0050"] + ids))
+
+
+def write_web(P, R, q, pre, RL):
+    """早上檢查網頁資料 am.json（2026-12-23 使用者要求；只有選股與行情，沒有持股）；失敗不影響 LINE／Discord"""
+    try:
+        import morning_web
+        W = morning_web.build(P, R, q, pre, RL, verdict, when_price)
+        with open(os.path.join(DIR, "am.json"), "w", encoding="utf-8") as f:
+            json.dump(W, f, ensure_ascii=False, separators=(",", ":"))
+        print("早上檢查網頁資料：%d 檔（%s）" % (len(W["items"]), "、".join("%s %s" % (x["id"], x["state"]) for x in W["items"][:12])), flush=True)
+    except Exception as e:
+        print("早上檢查網頁資料產生失敗，不影響發送：", e, flush=True)
+
+
+def wait_open(today):
+    start = dt.datetime.combine(today, dt.time(9, 1, 0))
+    wait = (start - dt.datetime.now()).total_seconds()
+    if wait > 0:
+        print("等待開盤，%.0f 秒後抓價" % wait, flush=True)
+        time.sleep(wait)
+
+
 def main():
     now_mode, dry, force = "--now" in sys.argv, "--dry-run" in sys.argv, "--force" in sys.argv
     today = dt.date.today()
@@ -181,6 +218,8 @@ def main():
         pre = premarket.overview()[0]
     except Exception as e:
         print("開盤前觀察失敗，略過：", e, flush=True)
+    R = load_report(P)
+    wids = web_ids(P, R)
     if not rows and not holds and not (P.get("levels") or {}).get("rescue"):  # 沒有名單、持股、國安基金買點：只發開盤前觀察
         print(pre or "昨晚名單沒有股票、也沒有持股，不發送。", flush=True)
         if pre and not dry:
@@ -188,25 +227,31 @@ def main():
                 f.write("☀️ 條件選股室｜%s\n%s" % (today.isoformat(), pre))
             subprocess.run([sys.executable, "send_report.py", "morning_report.txt"], cwd=DIR, check=True)
             mark_sent("morning")
+        if len(wids) > 1:  # 網頁一樣要等開盤價（LINE／Discord 上面已經照舊發了）
+            if not now_mode:
+                wait_open(today)
+            try:
+                q = quotes(wids)
+            except Exception as e:
+                print("抓報價失敗：", e, flush=True)
+                q = {}
+            write_web(P, R, q, pre, rescue_lines(P, q))
         return
 
     # 等到 09:01 開盤後（開盤價在 09:00 集合競價產生），最晚 09:04 前一定發送
     if not now_mode:
-        start = dt.datetime.combine(today, dt.time(9, 1, 0))
-        wait = (start - dt.datetime.now()).total_seconds()
-        if wait > 0:
-            print("等待開盤，%.0f 秒後抓價" % wait, flush=True)
-            time.sleep(wait)
+        wait_open(today)
     deadline = dt.datetime.now() + dt.timedelta(minutes=3)
     lvl_ids = ["0050", "00631L"] + [r["id"] for r in (P.get("levels") or {}).get("picks") or []] if P.get("levels") else []
-    ids = list(dict.fromkeys([r["id"] for r in rows] + [h["id"] for h in holds] + lvl_ids))
+    ids = list(dict.fromkeys([r["id"] for r in rows] + [h["id"] for h in holds] + lvl_ids + wids))
     q = {}
     while True:
         try:
             q = quotes(ids)
         except Exception as e:
             print("抓報價失敗：", e, flush=True)
-        missing = [x for x in ids if x not in lvl_ids and (not q.get(x) or (q[x][0] is None and q[x][1] is None))]
+        need = set([r["id"] for r in rows] + [h["id"] for h in holds])  # 只等名單和持股的報價；網頁其他股票沒報價就寫「還沒有開盤價」
+        missing = [x for x in ids if x in need and (not q.get(x) or (q[x][0] is None and q[x][1] is None))]
         if not missing or dt.datetime.now() >= deadline:
             break
         time.sleep(20)
@@ -249,6 +294,7 @@ def main():
     RL = rescue_lines(P, q)
     if RL:
         L += RL + [""]
+    write_web(P, R, q, pre, RL)
     L += ["檢查昨晚推薦的 %d 檔（%s 收盤篩選，國際風險：%s）；其餘 %d 檔昨晚已說先不建議" % (len(rows), P.get("date"), P.get("risk"), len(rest)), ""]
     # 精簡：每組只列分數最高的幾檔（一檔一行、都有建議），其餘只列名字並說明一律照該組建議
     for k, title, top in (("buy", "🟢 可買", 8), ("wait", "🟡 等待", 4), ("no", "🔴 不要買", 4), ("none", "⚪ 沒有報價", 4)):

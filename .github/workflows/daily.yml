@@ -108,6 +108,7 @@ jobs:
           (git archive FETCH_HEAD cards | tar -x -C /tmp/site-data) 2>/dev/null || true
           # 晚報網頁資料：今晚有新的就用新的，沒有（休市沒發報告）就沿用上一份
           if [ -f report.json ]; then cp report.json /tmp/site-data/report.json; else (git show FETCH_HEAD:report.json > /tmp/site-data/report.json) 2>/dev/null || rm -f /tmp/site-data/report.json; fi
+          (git show FETCH_HEAD:am.json > /tmp/site-data/am.json) 2>/dev/null || rm -f /tmp/site-data/am.json   # 早上檢查網頁資料（morning.yml 存的），重建分支時保留
           python cards.py /tmp/site-data/cards || echo "歷史圖卡更新失敗，不影響報告"
           # 今晚全市場沒更新成功就沿用上一份（不讓網頁查詢壞掉）
           if [ -d site_m ]; then cp -r site_m /tmp/site-data/m; else (git archive FETCH_HEAD m | tar -x -C /tmp/site-data) 2>/dev/null || true; fi

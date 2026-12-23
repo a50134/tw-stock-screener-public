@@ -464,6 +464,17 @@ def main():
                 log("循環股谷底轉強提醒已加入報告")
         except Exception as e:
             log("循環股谷底轉強掃描失敗，略過：", e)
+        try:  # 早上檢查網頁（2026-12-23 使用者要求）：今晚各段落列出的股票存進開盤檢查名單，早上用開盤價判斷並附策略條件與買賣點
+            import sys as _sys
+            ex = list(getattr(_sys.modules.get("crash"), "PICKS", []) or []) + list(getattr(_sys.modules.get("review"), "PICKS", []) or [])
+            pp = os.path.join(DIR, "sop_plan.json")
+            if os.path.exists(pp):
+                P2 = json.load(open(pp, encoding="utf-8"))
+                P2["extra"] = ex
+                json.dump(P2, open(pp, "w", encoding="utf-8"), ensure_ascii=False)
+                log("早上檢查網頁用的其他策略名單：%d 檔" % len(ex))
+        except Exception as e:
+            log("其他策略名單存檔失敗，略過：", e)
         try:  # 飆股前兆（2026-10 研究：長紅 K＋營收創新高／投信連買）；2026-12-22 策略總檢討停掉（10 年回測勝率 45%）
             import rocket
             rk = "" if "rocket" in PAUSED else rocket.scan(ld("data.json"), ld("stock_profiles.json", {}))
