@@ -41,7 +41,7 @@ def points(k, px, stop=None, t1=None, mx=None, lo=None):
     if s.get("sp") and px:
         out.append(["停損", "%s：用開盤價 %s 買的話是 %s" % (s["stop"], fmt(px), fmt(tk(px * (1 - s["sp"]))))])
     else:
-        out.append(["停損", s["stop"] + ("（%s）" % fmt(stop) if stop else "")])
+        out.append(["停損", s["stop"] + (("（%s）" if k == "cycle" else "（以前一天收盤估約 %s）") % fmt(stop) if stop else "")])
     if s.get("hp") and px:
         out.append(["停利", "%s：用開盤價買的話漲到 %s 先賣一半" % (s["take"], fmt(tk(px * (1 + s["hp"]))))])
     else:
@@ -96,7 +96,8 @@ def build(P, R, q, pre="", rl=None, verdict=None, when_price=None, now=None):
             else:
                 it["state"] = kk
                 it["line"] = when_price(kk, dict(r, prev=prev), px, why) if when_price else why
-        it["pts"] = points("f", px if (px and it.get("state") in ("buy", "ref")) else None, r["stop"], r.get("t1"), mx=r.get("chase"))
+        act = it.get("state") in ("buy", "wait", "ref")  # 今天可以掛單的才寫今天掛多少
+        it["pts"] = points("f", px if (px and it.get("state") in ("buy", "ref")) else None, r["stop"], r.get("t1"), mx=r.get("chase") if act else None)
         items.append(it)
         used.add(x["id"])
     for p in (R or {}).get("extra") or P.get("extra") or []:
@@ -121,12 +122,13 @@ def build(P, R, q, pre="", rl=None, verdict=None, when_price=None, now=None):
             else:
                 it["state"], it["line"] = stt, line
         buyable = it["state"] in ("buy", "ref") and px
-        it["pts"] = points(kname, px if buyable and kname != "cycle" else None, p.get("stop"), p.get("t1"), p.get("max"), p.get("lo"))
+        act = it["state"] in ("buy", "wait", "ref")
+        it["pts"] = points(kname, px if buyable and kname != "cycle" else None, p.get("stop"), p.get("t1"), p.get("max") if act else None, p.get("lo") if act else None)
         items.append(it)
     order = {k: i for i, k in enumerate(strat_info.ORDER)}
     items.sort(key=lambda it: (RANK.get(it.get("state"), 9), order.get(it["src"], 9)))
     out = {"date": today, "time": now.strftime("%H:%M"), "plan_date": P.get("date"), "risk": P.get("risk", ""), "rescue": P.get("rescue", ""),
-           "core": P.get("core", ""), "pre": [x for x in (pre or "").splitlines() if x.strip()], "rl": rl or [], "items": items,
+           "core": P.get("core", ""), "pre": [x.strip().lstrip("・").strip() for x in (pre or "").splitlines() if x.strip()], "rl": [x.lstrip("・").strip() for x in rl or []], "items": items,
            "strat": {k: ST[k] for k in {it["src"] for it in items}}}
     m = (R or {}).get("market")
     o, z, y = q.get("0050", (None, None, None))
