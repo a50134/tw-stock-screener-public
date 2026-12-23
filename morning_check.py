@@ -175,16 +175,16 @@ def write_web(P, R, q, pre, RL):
 def finish_web(P, R, q, pre, RL, wids):
     """LINE／Discord 發完後才補抓網頁其他股票的開盤價（不拖慢 09:05 前的發送），再寫 am.json"""
     q = dict(q or {})
-    miss = [x for x in wids if not q.get(x)]
-    for _ in range(3):
+    for k in range(6):  # 證交所報價從 GitHub 常逾時：每 20 檔一批，失敗的批次 10 秒後再試，最多 6 輪
+        miss = [x for x in wids if not q.get(x)]
         if not miss:
             break
-        try:
-            q.update(quotes(miss))
-            break
-        except Exception as e:
-            print("網頁用報價抓取失敗，5 秒後再試：", e, flush=True)
-            time.sleep(5)
+        for i in range(0, len(miss), 20):
+            try:
+                q.update(quotes(miss[i:i + 20]))
+            except Exception as e:
+                print("網頁用報價第 %d 輪抓取失敗（%d 檔），稍後再試：" % (k + 1, len(miss[i:i + 20])), e, flush=True)
+        time.sleep(10)
     write_web(P, R, q, pre, rescue_lines(P, q) if RL is None else RL)
 
 
