@@ -1,5 +1,5 @@
 <title>F 訊號戰情室</title>
-<meta name="claude:search" content="台股每晚選股名單頁：營收創新高加獲利成長的股票（F 訊號）、今天是不是適合出手的日子、停損與先賣一半價位、排除處置注意股、事後績效追蹤與 ETF 除息預告。類似台股戰情室。">
+<meta name="claude:search" content="台股每晚選股名單頁：營收創新高加獲利成長的股票（F 訊號）、今晚報告與早上開盤檢查（開盤價、選股策略與條件、買賣點）、今天是不是適合出手的日子、停損與先賣一半價位、排除處置注意股、事後績效追蹤與 ETF 除息預告。類似台股戰情室。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
@@ -73,6 +73,14 @@ td, th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(
 .chip.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 700; }
 .bdg { display: inline-block; padding: 2px 12px; border-radius: 999px; font-weight: 700; font-size: .85rem; color: #fff; }
 .bdg.ok { background: var(--down); } .bdg.wait { background: #b07814; } .bdg.hold { background: #6e7882; }
+.bdg.buy { background: var(--down); } .bdg.no { background: #a14848; } .bdg.none, .bdg.watch { background: #6e7882; } .bdg.ref { background: #4d6a9c; }
+.strat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: .86rem; }
+.strat b { display: block; font-size: .8rem; color: var(--accent); margin-bottom: 2px; }
+.strat ul { margin: 2px 0 0; padding-left: 1.1em; color: var(--muted); }
+.strat .refn { color: var(--warn); margin: 2px 0 0; }
+.pts { display: flex; flex-direction: column; gap: 3px; background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.pts b { font-size: .8rem; color: var(--muted); }
+.advice.buy { color: var(--down); } .advice.no { color: #a14848; } .advice.none, .advice.watch, .advice.ref { color: var(--muted); }
 .why { background: var(--good-bg); border-radius: 8px; padding: 10px 12px; }
 .why b { display: block; color: var(--good); font-size: .8rem; margin-bottom: 2px; }
 .row { display: grid; grid-template-columns: 4.2em 1fr; gap: 6px; font-size: .88rem; }
@@ -85,7 +93,7 @@ svg.sp { width: 100%; height: auto; display: block; }
 </style>
 <main id="app">
   <div class="top"><h1>F 訊號戰情室</h1><span class="sub" id="asof">讀取中…</span><a class="back" href="https://claude.ai/artifact/76qrctNEtvfXHEMB9StVeF" target="_blank" rel="noopener">← 條件選股室</a></div>
-  <nav class="tabs" aria-label="分頁"><a class="tab" id="tab-report" href="#report">今晚報告</a><a class="tab" id="tab-f" href="#f">F 訊號名單</a></nav>
+  <nav class="tabs" aria-label="分頁"><a class="tab" id="tab-report" href="#report">今晚報告</a><a class="tab" id="tab-am" href="#am">早上檢查</a><a class="tab" id="tab-f" href="#f">F 訊號名單</a></nav>
   <div id="view"><div class="panel empty" id="loading">正在讀取…</div></div>
 </main>
 <script>
@@ -216,13 +224,60 @@ svg.sp { width: 100%; height: auto; display: block; }
     cards();
     document.getElementById('chips').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; filt = b.getAttribute('data-f'); Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) { c.classList.toggle('on', c === b); }); cards(); });
   }
+  /* 早上檢查（2026-12-23 使用者：早上檢查也做成網頁，排版跟晚上一樣，附選股策略、條件、理由及買賣點）：讀 am.json */
+  var afilt = 'all';
+  function renderA(A) {
+    document.getElementById('asof').textContent = '早上檢查 ' + A.date + ' ' + (A.time || '') + '・昨晚名單 ' + (A.plan_date || '—');
+    var M = A.market, h = '<section class="panel"><h2>大盤（0050）今天開盤</h2>';
+    if (M) {
+      h += '<div class="status"><div class="kv"><b>' + (M.open != null ? fmtp(M.open) : '—') + '</b><span>0050 開盤</span></div>' +
+        (M.pct != null ? '<div class="kv"><b class="' + cls(M.pct) + '">' + sgn(M.pct) + '</b><span>比昨天收盤</span></div>' : '') +
+        '<div class="kv"><b>' + esc(A.risk || '—') + '</b><span>國際風險</span></div></div>';
+      if (M.note) h += '<p class="sub">昨晚：' + esc(M.note) + '</p>';
+      if (M.k) h += candle(M.k, M.dates || [], {w: 640, h: 300}) + '<p class="note">K 棒紅漲綠跌，最右邊一根是今天開盤到 09:01 的價，橘線＝20 日均線</p>';
+    } else h += '<p class="empty">沒有大盤資料。</p>';
+    if (A.core) h += '<p class="mood">' + esc(A.core) + '</p>';
+    if (A.rescue) h += '<p class="mood">🛡️ ' + esc(A.rescue) + '</p>';
+    h += '</section>';
+    if ((A.pre || []).length) h += '<section class="panel"><h2>開盤前觀察</h2><ul class="plain notes">' + A.pre.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></section>';
+    if ((A.rl || []).length) h += '<section class="panel"><h2>國安基金買點／0050 正2</h2><ul class="plain notes">' + A.rl.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></section>';
+    var lab = {buy: '可買', wait: '等拉回', no: '今天不買', none: '沒有報價', watch: '觀察', ref: '參考', hold: '觀望'}, cnt = {};
+    A.items.forEach(function (x) { cnt[x.state] = (cnt[x.state] || 0) + 1; });
+    h += '<section><h2>昨晚名單今天開盤（' + A.items.length + ' 檔）</h2><div class="chips" id="achips">' +
+      [['all', '全部 ' + A.items.length]].concat(Object.keys(lab).filter(function (k) { return cnt[k]; }).map(function (k) { return [k, lab[k] + ' ' + cnt[k]]; }))
+        .map(function (a) { return '<button type="button" class="chip' + (afilt === a[0] ? ' on' : '') + '" data-f="' + a[0] + '">' + a[1] + '</button>'; }).join('') +
+      '</div><div class="cards" id="acards" style="margin-top:12px"></div></section>' +
+      '<p class="note">開盤價與判斷由程式在 09:01 依固定規則產生，買賣點照各策略在程式裡的進出場規則；這是規則產生的參考，不是投資建議。停損、停利價用開盤價估算，實際用你的買進價算。</p>';
+    view.innerHTML = h;
+    function cards() {
+      document.getElementById('acards').innerHTML = A.items.filter(function (x) { return afilt === 'all' || x.state === afilt; }).map(function (x) {
+        var S = (A.strat || {})[x.src] || {}, f = x.f || {}, rows = '', pts = '';
+        ['營收', '籌碼', '技術面', '風險'].forEach(function (k) { if (f[k]) rows += '<div class="row"><span>' + k + '</span><span>' + esc(f[k]) + '</span></div>'; });
+        (x.pts || []).forEach(function (p) { pts += '<div class="row"><span>' + esc(p[0]) + '</span><span>' + esc(p[1]) + '</span></div>'; });
+        var first = x.lo != null && x.hi != null ? ['買進區間', fmtp(x.lo) + '～' + fmtp(x.hi)] : x.hi != null ? ['掛單上限', fmtp(x.hi)] : ['掛單上限', '—'];
+        return '<article class="card"><header><div><span class="nm">' + esc(x.name) + '</span><span class="cd">' + esc(x.id) + '</span></div><span class="bdg ' + esc(x.state) + '">' + (lab[x.state] || esc(x.state)) + '</span></header>' +
+          '<div>' + (x.ind ? '<span class="tag">' + esc(x.ind) + '</span> ' : '') + '<span class="tag">' + esc(S.name || x.src) + '</span></div>' +
+          '<div><span class="sub">開盤 </span><span class="px">' + (x.open != null ? fmtp(x.open) : '—') + '</span> ' + (x.pct != null ? '<span class="' + cls(x.pct) + '">' + sgn(x.pct) + '</span>' : '') + '</div>' +
+          '<div class="lv"><div><small>' + first[0] + '</small>' + first[1] + '</div><div><small>停損</small>' + (x.stop != null ? fmtp(x.stop) : '—') + '</div><div><small>' + (x.src === 'cycle' ? '目標' : '賣一半') + '</small>' + (x.t1 != null ? fmtp(x.t1) : '—') + '</div></div>' +
+          (x.k ? candle(x.k, x.dates || [], {stop: x.stop, lo: x.lo, hi: x.hi}) : '') +
+          '<div class="advice ' + esc(x.state) + '">今天：' + esc(x.line || '—') + '</div>' +
+          '<div class="strat"><b>選股策略：' + esc(S.name || x.src) + '</b>' + (S.ref ? '<p class="refn">' + esc(S.ref) + '</p>' : '') +
+          '<ul>' + (S.cond || []).map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' + (S.bt ? '<p class="note" style="margin:4px 0 0">' + esc(S.bt) + '</p>' : '') + '</div>' +
+          '<div class="why"><b>為何選這檔</b>' + esc(x.why || '—') + '</div>' + rows +
+          '<div class="pts"><b>買賣點</b>' + pts + '</div></article>';
+      }).join('') || '<p class="empty">這一類今天沒有股票。</p>';
+    }
+    cards();
+    document.getElementById('achips').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; afilt = b.getAttribute('data-f'); Array.prototype.forEach.call(document.querySelectorAll('#achips .chip'), function (c) { c.classList.toggle('on', c === b); }); cards(); });
+  }
   function route() {
-    var r = location.hash === '#f' ? 'f' : 'report';
+    var r = location.hash === '#f' ? 'f' : location.hash === '#am' ? 'am' : 'report';
     document.getElementById('tab-report').classList.toggle('on', r === 'report');
+    document.getElementById('tab-am').classList.toggle('on', r === 'am');
     document.getElementById('tab-f').classList.toggle('on', r === 'f');
     view.innerHTML = '<div class="panel empty">正在讀取…</div>';
-    load(r === 'f' ? 'f.json' : 'r.json').then(r === 'f' ? render : renderR).catch(function () {
-      view.innerHTML = '<div class="panel empty">' + (r === 'f' ? '讀不到今晚的名單，請稍後再試。' : '今晚報告還沒準備好，每晚晚報跑完後會出現。') + '</div>';
+    load({f: 'f.json', am: 'am.json', report: 'r.json'}[r]).then({f: render, am: renderA, report: renderR}[r]).catch(function () {
+      view.innerHTML = '<div class="panel empty">' + {f: '讀不到今晚的名單，請稍後再試。', am: '今天早上的檢查還沒準備好，開盤（09:01）檢查跑完後會出現。', report: '今晚報告還沒準備好，每晚晚報跑完後會出現。'}[r] + '</div>';
     });
   }
   window.addEventListener('hashchange', route);

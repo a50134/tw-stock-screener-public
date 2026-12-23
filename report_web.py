@@ -71,6 +71,12 @@ def build(plan, data, profiles, notes=None):
                       "f": f, "advice": clean(adv.replace("🟢 ", "").replace("🟡 ", "").replace("⚪ ", ""))})
     out = {"date": plan.get("date") or data.get("asOf", ""), "risk": plan.get("risk", ""), "items": items, "dates": data["dates"][max(0, t - 59):t + 1],
            "notes": [detail_img.clean(n) for n in (notes or [])]}
+    ex = []  # 其他策略段落列出的股票（2026-12-23 早上檢查網頁用：大跌撿好股、急跌日弱勢股、跌深晨星、跌深反彈、斷頭後法人接手、循環股）
+    for p in plan.get("extra") or []:
+        s = by.get(p.get("id"))
+        if s:
+            ex.append(dict(p, ind=(s.get("industry") or "").replace("業", ""), bars=kbars(s, t, 60)))  # k 是策略代號，K 棒放 bars
+    out["extra"] = ex
     m0 = by.get("0050")
     if m0 and len([v for v in (m0.get("c") or [])[: t + 1] if v]) >= 60:
         mc = m0["c"]

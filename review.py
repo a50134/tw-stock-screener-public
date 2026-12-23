@@ -184,6 +184,9 @@ def history_text(sid, prof):
     return L
 
 
+PICKS = []  # 2026-12-23 早上檢查網頁：循環股大漲訊號的股票（結構化），daily_run 存進 sop_plan.json 的 extra
+
+
 def cycle_alerts(data, profiles, held=()):
     """今晚出現大漲訊號的循環股（谷底區＋籌碼／量價），每檔附過去 5 年規律、產業原因與建議"""
     t = len(data["dates"]) - 1
@@ -208,6 +211,9 @@ def cycle_alerts(data, profiles, held=()):
         hi1y = max(s["h"][len(s["c"]) - 240:])
         b = bands.get(s["id"]) or {}
         tgt = b.get("avg_hi") if b.get("avg_hi", 0) > c * 1.05 else hi1y
+        weak = lv == 1 and len(out) + len(short) >= 3  # 晚報寫「訊號比較弱，先觀察」的那些
+        PICKS.append({"k": "cycle", "id": s["id"], "name": s["name"], "close": c, "why": ("強訊號：" if lv == 2 else "起漲訊號：") + "谷底區＋" + "、".join(R),
+                      "mode": "watch" if weak else "buy", "next": "訊號比較弱，晚報寫先觀察" if weak else "", "lo": float(buy_lo), "max": c, "stop": float(exits.tick(low10)), "t1": round(float(tgt), 2)})  # 2026-12-23 早上檢查網頁用
         if lv == 1 and len(out) + len(short) >= 3:  # 起漲訊號太多時，後面的只寫一行
             short.append("・%s %s 收 %s：%s（停損 %s）" % (s["id"], s["name"], analysis.px(c), "、".join(R), analysis.px(exits.tick(low10))))
             continue
