@@ -172,6 +172,22 @@ def write_web(P, R, q, pre, RL):
         print("早上檢查網頁資料產生失敗，不影響發送：", e, flush=True)
 
 
+def finish_web(P, R, q, pre, RL, wids):
+    """LINE／Discord 發完後才補抓網頁其他股票的開盤價（不拖慢 09:05 前的發送），再寫 am.json"""
+    q = dict(q or {})
+    miss = [x for x in wids if not q.get(x)]
+    for _ in range(3):
+        if not miss:
+            break
+        try:
+            q.update(quotes(miss))
+            break
+        except Exception as e:
+            print("網頁用報價抓取失敗，5 秒後再試：", e, flush=True)
+            time.sleep(5)
+    write_web(P, R, q, pre, rescue_lines(P, q) if RL is None else RL)
+
+
 def wait_open(today):
     start = dt.datetime.combine(today, dt.time(9, 1, 0))
     wait = (start - dt.datetime.now()).total_seconds()
@@ -230,12 +246,7 @@ def main():
         if len(wids) > 1:  # 網頁一樣要等開盤價（LINE／Discord 上面已經照舊發了）
             if not now_mode:
                 wait_open(today)
-            try:
-                q = quotes(wids)
-            except Exception as e:
-                print("抓報價失敗：", e, flush=True)
-                q = {}
-            write_web(P, R, q, pre, rescue_lines(P, q))
+            finish_web(P, R, {}, pre, None, wids)
         return
 
     # 等到 09:01 開盤後（開盤價在 09:00 集合競價產生），最晚 09:04 前一定發送
@@ -243,7 +254,7 @@ def main():
         wait_open(today)
     deadline = dt.datetime.now() + dt.timedelta(minutes=3)
     lvl_ids = ["0050", "00631L"] + [r["id"] for r in (P.get("levels") or {}).get("picks") or []] if P.get("levels") else []
-    ids = list(dict.fromkeys([r["id"] for r in rows] + [h["id"] for h in holds] + lvl_ids + wids))
+    ids = list(dict.fromkeys([r["id"] for r in rows] + [h["id"] for h in holds] + lvl_ids))
     q = {}
     while True:
         try:
@@ -294,7 +305,6 @@ def main():
     RL = rescue_lines(P, q)
     if RL:
         L += RL + [""]
-    write_web(P, R, q, pre, RL)
     L += ["檢查昨晚推薦的 %d 檔（%s 收盤篩選，國際風險：%s）；其餘 %d 檔昨晚已說先不建議" % (len(rows), P.get("date"), P.get("risk"), len(rest)), ""]
     # 精簡：每組只列分數最高的幾檔（一檔一行、都有建議），其餘只列名字並說明一律照該組建議
     for k, title, top in (("buy", "🟢 可買", 8), ("wait", "🟡 等待", 4), ("no", "🔴 不要買", 4), ("none", "⚪ 沒有報價", 4)):
@@ -327,11 +337,13 @@ def main():
     except Exception as e:
         print("開盤圖卡產生失敗，LINE 改發文字：", e, flush=True)
     if dry:
+        finish_web(P, R, q, pre, RL, wids)
         return
     send_morning(imgs)
     if priv:
         subprocess.run([sys.executable, "send_report.py", "morning_private.txt", "--discord-only"], cwd=DIR, check=False)  # 持股提醒只給自己：發 Discord，不佔 LINE 額度
     mark_sent("morning")
+    finish_web(P, R, q, pre, RL, wids)
 
 
 if __name__ == "__main__":
