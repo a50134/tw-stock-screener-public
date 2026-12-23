@@ -1,0 +1,286 @@
+<title>F 訊號戰情室</title>
+<meta name="claude:search" content="台股每晚選股名單頁：營收創新高加獲利成長的股票（F 訊號）、今晚報告與早上開盤檢查（開盤價、選股策略與條件、買賣點）、今天是不是適合出手的日子、停損與先賣一半價位、排除處置注意股、事後績效追蹤與 ETF 除息預告。類似台股戰情室。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* 版面：上方狀態列 → 警示 → 名單卡片格 → 追蹤／ETF 兩欄。紅漲綠跌（台股習慣）。色彩帶一點藍灰，重點色只用在「出手日」徽章與連結 */
+:root {
+  --bg: #f3f5f8; --panel: #ffffff; --ink: #172033; --muted: #5c6a82; --line: #dfe4ec;
+  --accent: #1d5fd1; --accent-bg: #e4edfc; --up: #d12f2f; --down: #178a52;
+  --good-bg: #e2f4ea; --good: #14663f; --warn-bg: #fff1d6; --warn: #8a5300; --bad-bg: #fde6e6; --bad: #a12222;
+  --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10151f; --panel: #181f2d; --ink: #e8edf6; --muted: #98a5bd; --line: #28324a;
+    --accent: #6ea2ff; --accent-bg: #1c2d52; --up: #ff7b7b; --down: #4fd69a;
+    --good-bg: #123325; --good: #6fe0a6; --warn-bg: #3a2a0c; --warn: #ffc462; --bad-bg: #3d1717; --bad: #ff9a9a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10151f; --panel: #181f2d; --ink: #e8edf6; --muted: #98a5bd; --line: #28324a;
+  --accent: #6ea2ff; --accent-bg: #1c2d52; --up: #ff7b7b; --down: #4fd69a;
+  --good-bg: #123325; --good: #6fe0a6; --warn-bg: #3a2a0c; --warn: #ffc462; --bad-bg: #3d1717; --bad: #ff9a9a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+main { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 1.5rem; margin: 0; letter-spacing: .02em; }
+h2 { font-size: 1.05rem; margin: 0 0 10px; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.sub { color: var(--muted); font-size: .85rem; }
+.back { color: var(--accent); text-decoration: none; font-size: .9rem; white-space: nowrap; }
+.back:hover { text-decoration: underline; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.status { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
+.badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: .95rem; }
+.badge.go { background: var(--good-bg); color: var(--good); }
+.badge.mid { background: var(--warn-bg); color: var(--warn); }
+.badge.no { background: var(--line); color: var(--muted); }
+.kv { display: flex; flex-direction: column; min-width: 0; }
+.kv b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.kv span { color: var(--muted); font-size: .8rem; }
+.mood { margin: 10px 0 0; }
+.alert { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 14px; }
+.alert.bad { background: var(--bad-bg); color: var(--bad); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.card .nm { font-weight: 700; font-size: 1.05rem; }
+.card .cd { color: var(--muted); font-size: .85rem; margin-left: 6px; }
+.tag { font-size: .75rem; background: var(--accent-bg); color: var(--accent); border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
+.px { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.up { color: var(--up); } .down { color: var(--down); }
+.lv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.lv div { background: var(--bg); border-radius: 6px; padding: 6px 2px; min-width: 0; }
+.lv small { display: block; color: var(--muted); font-size: .72rem; }
+.facts { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .85rem; display: flex; flex-direction: column; gap: 2px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+td, th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.scroll { overflow-x: auto; }
+.note { color: var(--muted); font-size: .8rem; }
+.sell { margin: 0; }
+.empty { color: var(--muted); }
+
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.tab { padding: 6px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; font-size: .95rem; }
+.tab.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: .85rem; cursor: pointer; }
+.chip.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 700; }
+.bdg { display: inline-block; padding: 2px 12px; border-radius: 999px; font-weight: 700; font-size: .85rem; color: #fff; }
+.bdg.ok { background: var(--down); } .bdg.wait { background: #b07814; } .bdg.hold { background: #6e7882; }
+.bdg.buy { background: var(--down); } .bdg.no { background: #a14848; } .bdg.none, .bdg.watch { background: #6e7882; } .bdg.ref { background: #4d6a9c; }
+.strat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: .86rem; }
+.strat b { display: block; font-size: .8rem; color: var(--accent); margin-bottom: 2px; }
+.strat ul { margin: 2px 0 0; padding-left: 1.1em; color: var(--muted); }
+.strat .refn { color: var(--warn); margin: 2px 0 0; }
+.pts { display: flex; flex-direction: column; gap: 3px; background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.pts b { font-size: .8rem; color: var(--muted); }
+.advice.buy { color: var(--down); } .advice.no { color: #a14848; } .advice.none, .advice.watch, .advice.ref { color: var(--muted); }
+.why { background: var(--good-bg); border-radius: 8px; padding: 10px 12px; }
+.why b { display: block; color: var(--good); font-size: .8rem; margin-bottom: 2px; }
+.row { display: grid; grid-template-columns: 4.2em 1fr; gap: 6px; font-size: .88rem; }
+.row span:first-child { color: var(--muted); }
+.advice { font-weight: 700; font-size: .92rem; }
+.advice.ok { color: var(--down); } .advice.wait { color: #b07814; } .advice.hold { color: var(--muted); }
+svg.sp { width: 100%; height: auto; display: block; }
+.notes li { margin-bottom: 6px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<main id="app">
+  <div class="top"><h1>F 訊號戰情室</h1><span class="sub" id="asof">讀取中…</span><a class="back" href="https://claude.ai/artifact/76qrctNEtvfXHEMB9StVeF" target="_blank" rel="noopener">← 條件選股室</a></div>
+  <nav class="tabs" aria-label="分頁"><a class="tab" id="tab-report" href="#report">今晚報告</a><a class="tab" id="tab-am" href="#am">早上檢查</a><a class="tab" id="tab-f" href="#f">F 訊號名單</a></nav>
+  <div id="view"><div class="panel empty" id="loading">正在讀取…</div></div>
+</main>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+  function cls(v) { return v > 0 ? 'up' : v < 0 ? 'down' : ''; }
+  function sgn(v, d) { return (v > 0 ? '+' : '') + Number(v).toFixed(d == null ? 1 : d) + '%'; }
+  function render(J) {
+    setAsof(J.date);
+    var b = J.flag === '出手日' ? ['go', '🟢 出手日'] : J.flag === '訊號多' ? ['mid', '🟡 訊號多'] : ['no', '⚪ 普通日'];
+    var h = '<section class="panel"><div class="status"><span class="badge ' + b[0] + '">' + esc(b[1].slice(2)) + '</span>' +
+      '<div class="kv"><b>' + J.n + ' 檔</b><span>今天符合 F 的檔數</span></div>' +
+      '<div class="kv"><b class="' + cls(J.m5) + '">' + sgn(J.m5) + '</b><span>0050 近 5 天</span></div>' +
+      '<div class="kv"><b>' + J.dom + ' 日</b><span>訊號日（8～23 日較佳）</span></div></div>' +
+      '<p class="mood">' + esc(J.mood) + '</p></section>';
+    (J.warn || []).forEach(function (w) { h += '<div class="alert ' + (/急跌/.test(w) ? '' : 'bad') + '">⚠️ ' + esc(w) + '</div>'; });
+    if ((J.dropped || []).length) h += '<div class="alert bad">已排除處置／注意股：' + J.dropped.map(function (x) { return esc(x.code + ' ' + x.name + '（' + x.why + '）'); }).join('、') + '</div>';
+    h += '<section><h2>名單（月營收年增由大到小，同產業最多 4 檔）</h2>';
+    if (!(J.items || []).length) h += '<div class="panel empty">今天沒有符合的股票。</div>';
+    else {
+      h += '<div class="cards">';
+      J.items.forEach(function (x) {
+        h += '<article class="card"><header><div><span class="nm">' + esc(x.name) + '</span><span class="cd">' + esc(x.code) + '</span></div>' + (x.ind ? '<span class="tag">' + esc(x.ind) + '</span>' : '') + '</header>' +
+          '<div><span class="px">' + x.close.toFixed(2) + '</span> <span class="' + cls(x.pct) + '">' + sgn(x.pct) + '</span></div>' +
+          '<div class="lv"><div><small>停損 −12%</small>' + x.stop.toFixed(2) + '</div><div><small>先賣 +10%</small>' + x.half.toFixed(2) + '</div><div><small>風險比*</small>' + x.rr.toFixed(1) + '</div></div>' +
+          '<ul class="facts"><li>月營收年增 ' + (x.yoy == null ? '—' : '<b class="' + cls(x.yoy) + '">' + sgn(x.yoy, 0) + '</b>') + '</li>' +
+          '<li>月線乖離 ' + sgn(x.ma20) + '・5 日 ' + sgn(x.d5) + '</li><li>離 60 日高 ' + sgn(x.hi60, 0) + '</li></ul></article>';
+      });
+      h += '</div><p class="note">*報酬風險比＝(60 日高−現價)÷(現價−停損)，只是參考，沒有回測驗證。名單排序也沒有驗證，只是方便閱讀。</p>';
+    }
+    h += '</section>';
+    h += '<div class="cols"><section class="panel"><h2>📈 績效追蹤</h2>';
+    if ((J.track || []).length) h += '<ul class="plain">' + J.track.map(function (t) { return '<li>' + esc(t.replace(/^・/, '')) + '</li>'; }).join('') + '</ul>';
+    else h += '<p class="empty">今天開始記錄，還沒有結果。</p>';
+    h += '<p class="note">每晚名單記下來，用放寬賣法事後追蹤，是真實的事後結果。已出場至少幾十筆之前，先別下結論。</p></section>';
+    h += '<section class="panel"><h2>📅 近 14 天 ETF 除息</h2>';
+    if ((J.etf || []).length) h += '<div class="scroll"><table><tbody>' + J.etf.map(function (e) { return '<tr><td>' + esc(e.date) + '</td><td>' + esc(e.code + ' ' + e.name) + '</td><td>' + esc(e.cash || '—') + ' 元</td></tr>'; }).join('') + '</tbody></table></div>';
+    else h += '<p class="empty">近期沒有 ETF 除息預告。</p>';
+    h += '<p class="note">最後買進日是除息日的前一個交易日。</p></section></div>';
+    h += '<section class="panel"><h2>賣法（回測的放寬賣法）</h2><p class="sell">停損 12%（收盤跌破，隔天開盤賣）；漲 10% 先賣一半、剩下停損拉到買進價；從最高收盤回落 15% 賣；最多抱 90 個交易日。隔天開盤買，同一天要買好幾檔就分散小額。</p>' +
+      '<p class="note">回測：2014～2026，2,598 檔（含 234 檔已下市），均量 500 張以上，已扣成本。同日 F 訊號 8 檔以上且訊號日在月內 8～23 日：勝率約 67%、每筆平均約 +4%；其他日子明顯較差。大盤急跌時 F 沒有優勢。事件集中在少數日子，實際下單會再低一些。本頁是個人研究整理，不是投資建議。</p></section>';
+    view.innerHTML = h;
+  }
+  var view = document.getElementById('view');
+  function setAsof(d) { document.getElementById('asof').textContent = '資料日 ' + d + '・每晚更新'; }
+  var cache = {};
+  function load(name) {
+    if (!cache[name]) cache[name] = fetch(name + '?' + Date.now()).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+    return cache[name];
+  }
+  /* 標準 K 線圖：左邊價格刻度、下面日期、K 棒（紅漲綠跌）、20 日均線、成交量；個股另畫買進區間（綠帶）與停損線 */
+  function fmtp(v) { return v >= 1000 ? Math.round(v).toString() : v >= 100 ? v.toFixed(1) : v.toFixed(2); }
+  function candle(K, dates, opt) {
+    opt = opt || {};
+    var W = opt.w || 360, H = opt.h || 250, L = 46, R = 8, T = 8, VH = 42, AX = 20;
+    var n = K.length, pw = W - L - R, ph = H - T - VH - AX - 6, py0 = T, vy0 = T + ph + 6;
+    var lo = 1e18, hi = -1e18, vmax = 1;
+    K.forEach(function (k) { if (!k) return; lo = Math.min(lo, k[2]); hi = Math.max(hi, k[1]); vmax = Math.max(vmax, k[4]); });
+    [opt.stop, opt.lo, opt.hi].forEach(function (y) { if (y != null) { lo = Math.min(lo, y); hi = Math.max(hi, y); } });
+    var pad = (hi - lo) * 0.05 || 1; lo -= pad; hi += pad;
+    function Y(v) { return py0 + (1 - (v - lo) / (hi - lo)) * ph; }
+    function X(i) { return L + (i + 0.5) / n * pw; }
+    var cw = Math.max(1.6, pw / n * 0.62), s = '';
+    for (var g = 0; g <= 4; g++) {  // 價格刻度與橫線
+      var v = lo + (hi - lo) * g / 4, y = Y(v);
+      s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="var(--line)" stroke-width="0.6"/>' +
+        '<text x="' + (L - 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" font-size="9" fill="var(--muted)">' + fmtp(v) + '</text>';
+    }
+    var tk = Math.min(5, n);   // 日期刻度（月/日）
+    for (var t = 0; t < tk; t++) {
+      var i = Math.round(t * (n - 1) / Math.max(1, tk - 1)), d = (dates[i] || '').slice(5).replace('-', '/');
+      s += '<line x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="' + py0 + '" y2="' + (vy0 + VH) + '" stroke="var(--line)" stroke-width="0.4" stroke-dasharray="2 3"/>' +
+        '<text x="' + X(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (t === 0 ? 'start' : t === tk - 1 ? 'end' : 'middle') + '" font-size="9" fill="var(--muted)">' + d + '</text>';
+    }
+    if (opt.lo != null) s += '<rect x="' + L + '" y="' + Y(opt.hi).toFixed(1) + '" width="' + pw + '" height="' + Math.max(2, Y(opt.lo) - Y(opt.hi)).toFixed(1) + '" fill="var(--good-bg)" opacity="0.9"/>';
+    if (opt.stop != null) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(opt.stop).toFixed(1) + '" y2="' + Y(opt.stop).toFixed(1) + '" stroke="var(--up)" stroke-dasharray="4 3" stroke-width="1"/>' +
+      '<text x="' + (W - R - 2) + '" y="' + (Y(opt.stop) - 3).toFixed(1) + '" text-anchor="end" font-size="9" fill="var(--up)">停損 ' + fmtp(opt.stop) + '</text>';
+    K.forEach(function (k, i) {
+      if (!k) return;
+      var up = k[3] >= k[0], col = k[3] === k[0] ? 'var(--muted)' : up ? 'var(--up)' : 'var(--down)', x = X(i);
+      s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + Y(k[1]).toFixed(1) + '" y2="' + Y(k[2]).toFixed(1) + '" stroke="' + col + '" stroke-width="1"/>' +
+        '<rect x="' + (x - cw / 2).toFixed(1) + '" y="' + Y(Math.max(k[0], k[3])).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + Math.max(1, Math.abs(Y(k[0]) - Y(k[3]))).toFixed(1) + '" fill="' + col + '"/>';
+      var vh = k[4] / vmax * (VH - 4);
+      s += '<rect x="' + (x - cw / 2).toFixed(1) + '" y="' + (vy0 + VH - vh).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + vh.toFixed(1) + '" fill="' + col + '" opacity="0.55"/>';
+    });
+    var ma = '', st = false;   // 20 日均線
+    K.forEach(function (k, i) {
+      var w = K.slice(Math.max(0, i - 19), i + 1).filter(Boolean);
+      if (!k || w.length < 20) { st = false; return; }
+      var m = w.reduce(function (a, b) { return a + b[3]; }, 0) / w.length;
+      ma += (st ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(m).toFixed(1); st = true;
+    });
+    s += '<path d="' + ma + '" fill="none" stroke="#c98a1b" stroke-width="1.2"/>';
+    s += '<text x="' + L + '" y="' + (vy0 + 9) + '" font-size="8" fill="var(--muted)">成交量</text>';
+    return '<svg class="sp" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="K 線圖">' + s + '</svg>';
+  }
+  function spark(x, dates) {
+    if (x.k) return candle(x.k, dates || [], {stop: x.stop, lo: x.lo, hi: x.hi});
+    return '';
+  }
+  function mkt(M) { return M.k ? candle(M.k, M.dates || [], {w: 640, h: 300}) : ''; }
+  var filt = 'all';
+  function renderR(R) {
+    setAsof(R.date);
+    var h = '<section class="panel"><h2>大盤（0050）</h2>' + (R.market ? '<p class="sub">' + esc(R.market.note) + '</p>' + mkt(R.market) + '<p class="note">K 棒紅漲綠跌，橘線＝20 日均線，下方是成交量（近 120 個交易日）</p>' : '<p class="empty">沒有大盤資料。</p>') +
+      '<p class="mood">國際風險：<b>' + esc(R.risk || '—') + '</b></p></section>';
+    if ((R.notes || []).length) h += '<section class="panel"><h2>今晚重點</h2><ul class="plain notes">' + R.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></section>';
+    var cnt = {ok: 0, wait: 0, hold: 0};
+    R.items.forEach(function (x) { cnt[x.state] = (cnt[x.state] || 0) + 1; });
+    h += '<section><h2>全部名單（' + R.items.length + ' 檔）</h2><div class="chips" id="chips">' +
+      [['all', '全部 ' + R.items.length], ['ok', '可買 ' + cnt.ok], ['wait', '等拉回 ' + cnt.wait], ['hold', '觀望 ' + cnt.hold]].map(function (a) { return '<button type="button" class="chip' + (filt === a[0] ? ' on' : '') + '" data-f="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div><div class="cards" id="rcards" style="margin-top:12px"></div></section>' +
+      '<p class="note">收盤跌破停損就出場；國際風險高時只買一半。依固定規則計算，不是投資建議。</p>';
+    view.innerHTML = h;
+    function cards() {
+      var lab = {ok: '可買', wait: '等拉回', hold: '觀望'};
+      document.getElementById('rcards').innerHTML = R.items.filter(function (x) { return filt === 'all' || x.state === filt; }).map(function (x) {
+        var f = x.f || {}, rows = '';
+        ['營收', '籌碼', '技術面', '風險', '主要業務'].forEach(function (k) { if (f[k]) rows += '<div class="row"><span>' + k + '</span><span>' + esc(f[k]) + '</span></div>'; });
+        return '<article class="card"><header><div><span class="nm">' + esc(x.name) + '</span><span class="cd">' + esc(x.id) + '</span></div><span class="bdg ' + x.state + '">' + lab[x.state] + '</span></header>' +
+          (x.ind ? '<div><span class="tag">' + esc(x.ind) + '</span></div>' : '') +
+          '<div><span class="px">' + Number(x.close).toFixed(2) + '</span> <span class="' + cls(x.pct) + '">' + sgn(x.pct) + '</span></div>' +
+          '<div class="lv"><div><small>買進區間</small>' + x.lo + '～' + x.hi + '</div><div><small>停損</small>' + x.stop + '</div><div><small>賣一半</small>' + (x.t1 || '—') + '</div></div>' +
+          spark(x, R.dates) + '<div class="why"><b>為何選這檔</b>' + esc(f['為何可能上漲'] || '—') + '</div>' + rows +
+          '<div class="advice ' + x.state + '">建議：' + esc(x.advice) + '</div></article>';
+      }).join('');
+    }
+    cards();
+    document.getElementById('chips').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; filt = b.getAttribute('data-f'); Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) { c.classList.toggle('on', c === b); }); cards(); });
+  }
+  /* 早上檢查（2026-12-23 使用者：早上檢查也做成網頁，排版跟晚上一樣，附選股策略、條件、理由及買賣點）：讀 am.json */
+  var afilt = 'all';
+  function renderA(A) {
+    document.getElementById('asof').textContent = '早上檢查 ' + A.date + ' ' + (A.time || '') + '・昨晚名單 ' + (A.plan_date || '—');
+    var M = A.market, h = '<section class="panel"><h2>大盤（0050）今天開盤</h2>';
+    if (M) {
+      h += '<div class="status"><div class="kv"><b>' + (M.open != null ? fmtp(M.open) : '—') + '</b><span>0050 開盤</span></div>' +
+        (M.pct != null ? '<div class="kv"><b class="' + cls(M.pct) + '">' + sgn(M.pct) + '</b><span>比昨天收盤</span></div>' : '') +
+        '<div class="kv"><b>' + esc(A.risk || '—') + '</b><span>國際風險</span></div></div>';
+      if (M.note) h += '<p class="sub">昨晚：' + esc(M.note) + '</p>';
+      if (M.k) h += candle(M.k, M.dates || [], {w: 640, h: 300}) + '<p class="note">K 棒紅漲綠跌，最右邊一根是今天開盤到 09:01 的價，橘線＝20 日均線</p>';
+    } else h += '<p class="empty">沒有大盤資料。</p>';
+    if (A.core) h += '<p class="mood">' + esc(A.core) + '</p>';
+    if (A.rescue) h += '<p class="mood">🛡️ ' + esc(A.rescue) + '</p>';
+    h += '</section>';
+    if ((A.pre || []).length) h += '<section class="panel"><h2>開盤前觀察</h2><ul class="plain notes">' + A.pre.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></section>';
+    if ((A.rl || []).length) h += '<section class="panel"><h2>國安基金買點／0050 正2</h2><ul class="plain notes">' + A.rl.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></section>';
+    var lab = {buy: '可買', wait: '等拉回', no: '今天不買', none: '沒有報價', watch: '觀察', ref: '參考', hold: '觀望'}, cnt = {};
+    A.items.forEach(function (x) { cnt[x.state] = (cnt[x.state] || 0) + 1; });
+    h += '<section><h2>昨晚名單今天開盤（' + A.items.length + ' 檔）</h2><div class="chips" id="achips">' +
+      [['all', '全部 ' + A.items.length]].concat(Object.keys(lab).filter(function (k) { return cnt[k]; }).map(function (k) { return [k, lab[k] + ' ' + cnt[k]]; }))
+        .map(function (a) { return '<button type="button" class="chip' + (afilt === a[0] ? ' on' : '') + '" data-f="' + a[0] + '">' + a[1] + '</button>'; }).join('') +
+      '</div><div class="cards" id="acards" style="margin-top:12px"></div></section>' +
+      '<p class="note">開盤價與判斷由程式在 09:01 依固定規則產生，買賣點照各策略在程式裡的進出場規則；這是規則產生的參考，不是投資建議。停損、停利價用開盤價估算，實際用你的買進價算。</p>';
+    view.innerHTML = h;
+    function cards() {
+      document.getElementById('acards').innerHTML = A.items.filter(function (x) { return afilt === 'all' || x.state === afilt; }).map(function (x) {
+        var S = (A.strat || {})[x.src] || {}, f = x.f || {}, rows = '', pts = '';
+        ['營收', '籌碼', '技術面', '風險'].forEach(function (k) { if (f[k]) rows += '<div class="row"><span>' + k + '</span><span>' + esc(f[k]) + '</span></div>'; });
+        (x.pts || []).forEach(function (p) { pts += '<div class="row"><span>' + esc(p[0]) + '</span><span>' + esc(p[1]) + '</span></div>'; });
+        var first = x.lo != null && x.hi != null ? ['買進區間', fmtp(x.lo) + '～' + fmtp(x.hi)] : x.hi != null ? ['掛單上限', fmtp(x.hi)] : ['掛單上限', '—'];
+        return '<article class="card"><header><div><span class="nm">' + esc(x.name) + '</span><span class="cd">' + esc(x.id) + '</span></div><span class="bdg ' + esc(x.state) + '">' + (lab[x.state] || esc(x.state)) + '</span></header>' +
+          '<div>' + (x.ind ? '<span class="tag">' + esc(x.ind) + '</span> ' : '') + '<span class="tag">' + esc(S.name || x.src) + '</span></div>' +
+          '<div><span class="sub">開盤 </span><span class="px">' + (x.open != null ? fmtp(x.open) : '—') + '</span> ' + (x.pct != null ? '<span class="' + cls(x.pct) + '">' + sgn(x.pct) + '</span>' : '') + '</div>' +
+          '<div class="lv"><div><small>' + first[0] + '</small>' + first[1] + '</div><div><small>停損</small>' + (x.stop != null ? fmtp(x.stop) : '—') + '</div><div><small>' + (x.src === 'cycle' ? '目標' : '賣一半') + '</small>' + (x.t1 != null ? fmtp(x.t1) : '—') + '</div></div>' +
+          (x.k ? candle(x.k, x.dates || [], {stop: x.stop, lo: x.lo, hi: x.hi}) : '') +
+          '<div class="advice ' + esc(x.state) + '">今天：' + esc(x.line || '—') + '</div>' +
+          '<div class="strat"><b>選股策略：' + esc(S.name || x.src) + '</b>' + (S.ref ? '<p class="refn">' + esc(S.ref) + '</p>' : '') +
+          '<ul>' + (S.cond || []).map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' + (S.bt ? '<p class="note" style="margin:4px 0 0">' + esc(S.bt) + '</p>' : '') + '</div>' +
+          '<div class="why"><b>為何選這檔</b>' + esc(x.why || '—') + '</div>' + rows +
+          '<div class="pts"><b>買賣點</b>' + pts + '</div></article>';
+      }).join('') || '<p class="empty">這一類今天沒有股票。</p>';
+    }
+    cards();
+    document.getElementById('achips').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; afilt = b.getAttribute('data-f'); Array.prototype.forEach.call(document.querySelectorAll('#achips .chip'), function (c) { c.classList.toggle('on', c === b); }); cards(); });
+  }
+  function route() {
+    var r = location.hash === '#f' ? 'f' : location.hash === '#am' ? 'am' : 'report';
+    document.getElementById('tab-report').classList.toggle('on', r === 'report');
+    document.getElementById('tab-am').classList.toggle('on', r === 'am');
+    document.getElementById('tab-f').classList.toggle('on', r === 'f');
+    view.innerHTML = '<div class="panel empty">正在讀取…</div>';
+    load({f: 'f.json', am: 'am.json', report: 'r.json'}[r]).then({f: render, am: renderA, report: renderR}[r]).catch(function () {
+      view.innerHTML = '<div class="panel empty">' + {f: '讀不到今晚的名單，請稍後再試。', am: '今天早上的檢查還沒準備好，開盤（09:01）檢查跑完後會出現。', report: '今晚報告還沒準備好，每晚晚報跑完後會出現。'}[r] + '</div>';
+    });
+  }
+  window.addEventListener('hashchange', route);
+  route();
+})();
+</script>
