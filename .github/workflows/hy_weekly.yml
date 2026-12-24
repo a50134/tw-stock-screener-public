@@ -1,0 +1,71 @@
+name: 存股高息版週報（只發 Discord）
+
+# 2026-12-24 使用者要的：平常收集資訊（週一～五 18:40）、每週六 08:13 出一版高息存股名單，只發 Discord
+# 資料累積在 hy-data 分支；挑股規則與回測見 research/hy_bt.py
+on:
+  schedule:
+    - cron: '40 10 * * 1-5'   # 收集
+    - cron: '13 0 * * 6'      # 週報
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'report（出週報）或 collect（只收集）'
+        type: choice
+        options: [report, collect]
+        default: report
+      send:
+        description: '發到 Discord（不勾＝只存到 hy-data 分支檢查用）'
+        type: boolean
+        default: true
+
+concurrency: hy-data
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Taipei
+      PYTHONIOENCODING: utf-8
+      REPORT: ${{ (github.event.schedule == '13 0 * * 6' || inputs.mode == 'report') && '1' || '' }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests numpy pillow
+      - name: 取已累積的資料
+        run: |
+          mkdir -p /tmp/hy
+          git fetch -q --depth 1 origin hy-data && git archive FETCH_HEAD | tar -x -C /tmp/hy
+          [ -f /tmp/hy/hy.json.gz ] || { echo "hy-data 分支沒有歷史資料"; exit 1; }
+      - name: 收集重大訊息與除息預告
+        run: python hy_collect.py /tmp/hy/news.json
+      - name: 出週報
+        if: env.REPORT != ''
+        run: |
+          (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk) >/dev/null
+          git fetch -q --depth 1 origin hist-data && mkdir -p /tmp/h && git archive FETCH_HEAD hist | tar -x -C /tmp/h
+          python hy_fetch.py /tmp/h/hist /tmp/hy
+          rm -f /tmp/hy/hy_*.png
+          python hy_weekly.py /tmp/h/hist /tmp/hy /tmp/hy
+      - name: 發到 Discord
+        if: env.REPORT != '' && (github.event_name == 'schedule' || inputs.send)
+        run: |
+          python - <<'PY'
+          import glob, os, send_report
+          u = os.environ.get('DISCORD_WEBHOOK_URL', '').strip()
+          if not u:
+              raise SystemExit('沒有 Discord 網址')
+          send_report.send_discord(u, open('/tmp/hy/hy_latest.txt', encoding='utf-8').read(), sorted(glob.glob('/tmp/hy/hy_*.png')))
+          PY
+      - name: 存回 hy-data 分支（只留一個版本）
+        run: |
+          cd /tmp/hy
+          rm -f *.tmp
+          git init -q -b hy-data && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "高息週報資料 $(date +%F)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" hy-data
