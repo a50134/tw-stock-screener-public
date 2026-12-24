@@ -247,6 +247,7 @@
 - **LINE 改成「網頁發佈完才發」（2026-12-25 使用者要求）**：`daily.yml`／`morning.yml` 設 `LINE_DEFER=1`，晚報與早報不再自己發 LINE（Discord 照發）。Claude 例行工作把網頁發佈到 F 戰情室後，執行 `line_button.yml`（`gh api -X POST repos/a50134/tw-stock-screener-public/actions/workflows/line_button.yml/dispatches -f ref=main -f inputs[kind]=evening|morning`），由 `line_button.py` 發一則按鈕：晚報要 site-data 的 `report.json` 有 `line_for`（晚報有發送的那晚才寫），早報要 `am.json` 的日期是今天（休市日不會有）；已發記錄放 `line-state` 分支的 `line_sent.json`，同一次不重複發（`force` 可重發）。限制：晚報要等 23:41 的網頁更新例行做完才會發 LINE（約 23:45）；若晚報本身拖到 23:41 之後才跑完，當晚不會發 LINE（下一次網頁更新或手動執行 `line_button.yml` evening 才會補發）。按鈕訊息不再附 Word 分享版連結（檔案連結 24 小時就失效）。
 
 ## 存股高息版週報（2026-12-24 使用者要的，和強勢股動能版分開）
+- 網頁版：F 戰情室「存股週報」分頁（`#hy`，讀 `hy.json`，`hy_weekly.py` 產生、存 hy-data 分支）。每週六由 Claude 例行工作把 hy.json 發佈上去，再跑 `line_button.yml`（kind=weekly）：LINE 發按鈕、Discord 發連結。（使用者 2026-12-24 要求週報也發 LINE，是「LINE 只發早晚報」的例外。）
 - `hy_weekly.yml`：週一～五 18:40 收集（重大訊息、除息預告），每週六 08:13 出週報，只發 Discord（文字＋圖卡）。資料在 hy-data 分支。
 - 規則（`research/hy_bt.py` 的 `Data.rule`）：均量 ≥300 張、近 12 個月殖利率 5～10%、連配 5 年、本益比 ≤15、配息率 40～90%、沒大砍股利、近 12 個月營收沒衰退；依「殖利率排名＋低波動排名」取前 10。每季（3、6、9、12 月底）檢查，掉出前 20 名才換；不設停損。
 - 回測（2019～2026）：抱 1 年有賺 75%、實拿殖利率 7.2%、10 檔組合年化 +21.0%／最大跌幅 −27%（0056 +17.0%、00878 +18.3%、0050 +25.1%，沒贏 0050）。只挑殖利率最高年化只有 +2.3%、回檔 −45%，不要那樣做。改規則要重跑回測並更新 `hy_weekly.BT`。
