@@ -19,6 +19,8 @@ jobs:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       FTRACK: /tmp/ft/ftrack.json
       FJSON: /tmp/ft/fsignal.json   # 網頁版（f-board.html）每天讀這個
+      R3TRACK: /tmp/ft/r3track.json # 2026-12-24 營收連 3 個月成長參考名單的績效追蹤
+      R3JSON: /tmp/ft/r3signal.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,15 +33,20 @@ jobs:
         run: |
           mkdir -p /tmp/ft
           git fetch -q --depth 1 origin ftrack-data && git show FETCH_HEAD:ftrack.json > /tmp/ft/ftrack.json || echo "還沒有追蹤記錄，今晚開始"
+          git show FETCH_HEAD:r3track.json > /tmp/ft/r3track.json 2>/dev/null || { rm -f /tmp/ft/r3track.json; echo "營收連 3 個月成長名單還沒有追蹤記錄，今晚開始"; }
       - name: 算名單
         run: python research/fsignal.py /tmp/h/hist > fsignal.txt && cat fsignal.txt
       - name: 發 Discord（只發 Discord）
         run: python send_report.py --discord-only fsignal.txt
+      # 2026-12-24 使用者選「本益比便宜停損15%」：營收連 3 個月成長參考名單（research/r3signal.py），失敗也不影響上面的 F 名單
+      - name: 營收連 3 個月成長參考名單
+        continue-on-error: true
+        run: python research/r3signal.py /tmp/h/hist > r3signal.txt && cat r3signal.txt && python send_report.py --discord-only r3signal.txt
       - name: 存回績效追蹤記錄
         run: |
           cd /tmp/ft
           git init -q && git checkout -q -b ftrack-data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ftrack.json fsignal.json && git commit -q -m "績效追蹤 $(date +%F)"
+          git add ftrack.json fsignal.json $(ls r3track.json r3signal.json 2>/dev/null) && git commit -q -m "績效追蹤 $(date +%F)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:ftrack-data
