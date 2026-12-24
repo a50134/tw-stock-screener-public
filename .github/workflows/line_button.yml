@@ -61,5 +61,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           rm -rf /tmp/ls && mkdir /tmp/ls && cp line_sent.json /tmp/ls/
-          cd /tmp/ls && git init -q -b line-state && git add line_sent.json && git commit -qm "LINE 已發送記錄 $(date +%F_%H%M)"
+          cd /tmp/ls && git init -q -b line-state && git add line_sent.json && git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "LINE 已發送記錄 $(date +%F_%H%M)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" line-state
