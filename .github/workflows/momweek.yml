@@ -1,0 +1,29 @@
+name: 每週強勢股動能名單（週六發 Discord）
+# 2026-12-24 使用者要求：強勢股動能版每週篩股名單（research/momweek.py）。只發 Discord、不含持股
+# 週六台灣 09:00（週五的全市場資料由 hist.yml 補好了）
+on:
+  schedule:
+    - cron: '0 1 * * 6'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  momweek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Taipei
+      PYTHONIOENCODING: utf-8
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests numpy
+      - name: 取出全市場歷史
+        run: git fetch -q --depth 1 origin hist-data && git worktree add -q /tmp/h FETCH_HEAD
+      - name: 算名單
+        run: python research/momweek.py /tmp/h/hist > momweek.txt && cat momweek.txt
+      - name: 發 Discord（只發 Discord）
+        run: python send_report.py --discord-only momweek.txt
