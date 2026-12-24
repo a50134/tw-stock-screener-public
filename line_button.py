@@ -1,0 +1,89 @@
+"""
+line_button.py - 網頁發佈完才發 LINE 按鈕（2026-12-25 使用者要求）
+用法：python line_button.py evening|morning [--force] [--dry-run]
+流程：Claude 例行工作把網頁發佈到 F 戰情室之後，執行 line_button.yml 呼叫這支；這裡才發 LINE（只有一則按鈕），所以點開一定是最新內容。
+- evening：site-data 的 report.json 要有 line_for（晚報有發送的那晚才會寫），而且還沒發過
+- morning：site-data 的 am.json 的 date 要是今天（休市日不會產生）、而且還沒發過
+- 已發過的記錄在 line-state 分支的 line_sent.json（同一個晚上／早上不重複發；--force 強制重發）
+- 網址放在私人專案的 fboard_share.txt（不放進公開專案），沒有網址就不發
+"""
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+
+DIR = os.path.dirname(os.path.abspath(__file__))
+KIND = sys.argv[1] if len(sys.argv) > 1 else ""
+FORCE, DRY = "--force" in sys.argv, "--dry-run" in sys.argv
+
+
+def sh(*a, **k):
+    return subprocess.run(a, cwd=DIR, capture_output=True, text=True, **k)
+
+
+def show(branch, name):
+    sh("git", "fetch", "-q", "--depth", "1", "origin", branch)
+    r = sh("git", "show", "FETCH_HEAD:" + name)
+    return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def flex(title, note, label, uri, small):
+    return {"type": "flex", "altText": title, "contents": {"type": "bubble",
+            "body": {"type": "box", "layout": "vertical", "contents": [
+                {"type": "text", "text": "條件選股室", "weight": "bold", "size": "lg"},
+                {"type": "text", "text": note, "size": "sm", "color": "#666666", "wrap": True}]
+                + ([{"type": "text", "text": small, "size": "xs", "color": "#999999", "wrap": True, "margin": "md"}] if small else [])},
+            "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": [
+                {"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": label, "uri": uri}}] +
+                ([{"type": "button", "style": "secondary", "action": {"type": "uri", "label": "F 訊號名單", "uri": uri.split("#")[0] + "#f"}}] if KIND == "evening" else [])}}}
+
+
+def main():
+    if KIND not in ("evening", "morning"):
+        sys.exit("用法：python line_button.py evening|morning [--force] [--dry-run]")
+    try:
+        base = open(os.path.join(DIR, "fboard_share.txt"), encoding="utf-8").read().strip().split("#")[0]
+    except OSError:
+        base = ""
+    if not base.startswith("https://"):
+        print("沒有 F 戰情室網址（私人專案的 fboard_share.txt），不發 LINE")
+        return
+    today = (dt.datetime.utcnow() + dt.timedelta(hours=8)).date().isoformat()
+    if KIND == "evening":
+        rep = show("site-data", "report.json") or {}
+        key = rep.get("line_for")
+        if not key:
+            print("report.json 沒有 line_for（今晚晚報沒有發送、或網頁資料還沒產生），不發 LINE")
+            return
+        msg = flex("條件選股室｜%s 晚報" % key, "%s 的推薦、原因與 K 線圖都在網頁裡" % key, "打開今晚報告", base + "#report", "")
+    else:
+        am = show("site-data", "am.json") or {}
+        key = am.get("date")
+        if key != today:
+            print("am.json 的日期是 %s、不是今天 %s（休市日或還沒產生），不發 LINE" % (key, today))
+            return
+        msg = flex("條件選股室｜早上檢查", "昨晚名單今天的開盤價、買賣點與選股策略都在網頁裡", "打開早上檢查", base + "#am", "")
+    st = show("line-state", "line_sent.json") or {}
+    if st.get(KIND) == key and not FORCE:
+        print("%s %s 已經發過了，不重複發" % (KIND, key))
+        return
+    if DRY:
+        print("（試跑）會發：", json.dumps(msg, ensure_ascii=False)[:300])
+        return
+    with open(os.path.join(DIR, "line_btn.txt"), "w", encoding="utf-8") as f:
+        f.write("條件選股室 %s 按鈕" % KIND)
+    with open(os.path.join(DIR, "line_btn.json"), "w", encoding="utf-8") as f:
+        json.dump([msg], f, ensure_ascii=False)
+    env = dict(os.environ, LINE_KIND=KIND)
+    r = subprocess.run([sys.executable, "send_report.py", "line_btn.txt", "--line-only", "--images-only", "--extra", "line_btn.json"], cwd=DIR, env=env)
+    if r.returncode:
+        sys.exit("LINE 發送失敗")
+    st[KIND] = key
+    with open(os.path.join(DIR, "line_sent.json"), "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False)
+    print("已發 LINE 按鈕：%s %s" % (KIND, key))
+
+
+if __name__ == "__main__":
+    main()

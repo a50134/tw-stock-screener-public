@@ -588,6 +588,7 @@ def main():
                 import report_web
                 rw = report_web.build(P, ld("data.json"), ld("stock_profiles.json", {}), notes=notes)
                 if rw:
+                    rw["line_for"] = rday  # 晚報有發送的那晚才有；LINE 按鈕等網頁發佈完才由 line_button.yml 發（2026-12-25）
                     json.dump(rw, open(os.path.join(DIR, "report.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
                     log("晚報網頁資料：%d 檔" % len(rw["items"]))
             except Exception as e2:
@@ -656,7 +657,7 @@ def main():
                 log("⚠️ 圖卡有產生但拿不到 Discord 檔案網址，LINE 只會發文字；Discord 回傳的檔名：", list(links))
         except Exception as e:
             log("LINE 圖片／按鈕準備失敗，只發文字：", e)
-        if size("report_line.txt"):
+        if size("report_line.txt") and os.environ.get("LINE_DEFER") != "1":
             run([py, "send_report.py", "report_line.txt", "--line-only", "--images-only"] + (["--extra", "line_extra.json"] if ex_pub else []), timeout=120)  # 群發給所有好友
         if size("report_line_private.txt"):
             run([py, "send_report.py", "report_line_private.txt", "--discord-only"] + [x for hi in hold_imgs for x in ("--attach", hi)], timeout=120)  # 持股與買賣只給自己：發 Discord，不佔 LINE 額度（你的完整版 Word 已在 Discord 附檔）

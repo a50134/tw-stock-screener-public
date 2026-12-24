@@ -1,0 +1,64 @@
+name: LINE 按鈕（網頁發佈完才發）
+
+# 2026-12-25 使用者要求：LINE 早報、晚報改成「網頁發佈完才發」。
+# Claude 例行工作（晚上 23:41 網頁更新、早上 09:15 早上檢查發佈）發佈完 F 戰情室後，執行這個流程：
+#   gh api -X POST repos/a50134/tw-stock-screener-public/actions/workflows/line_button.yml/dispatches -f ref=main -f inputs[kind]=evening
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'evening（晚報）或 morning（早報）'
+        required: true
+        type: choice
+        options: [evening, morning]
+      force:
+        description: '已經發過也重發'
+        type: boolean
+        default: false
+      dry:
+        description: '試跑：只印不發'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency: line-button
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Asia/Taipei
+      PYTHONIOENCODING: utf-8
+      LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+      LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+      LINE_BROADCAST: '1'
+      PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 取私人資料（F 戰情室網址）
+        if: env.PRIVATE_REPO_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          repository: a50134/tw-stock-screener
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: priv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: 併入私人資料
+        run: '[ -f priv/sop_config.json ] && python private_sync.py pull priv || echo "沒有私人資料"'
+      - name: 發 LINE 按鈕
+        run: python line_button.py ${{ inputs.kind }} ${{ inputs.force && '--force' || '' }} ${{ inputs.dry && '--dry-run' || '' }}
+      - name: 記錄已發送（line-state 分支）
+        if: success() && !inputs.dry
+        run: |
+          [ -f line_sent.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/ls && mkdir /tmp/ls && cp line_sent.json /tmp/ls/
+          cd /tmp/ls && git init -q -b line-state && git add line_sent.json && git commit -qm "LINE 已發送記錄 $(date +%F_%H%M)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" line-state

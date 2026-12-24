@@ -30,6 +30,7 @@ jobs:
       LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
       LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
       LINE_KIND: morning   # 只有早報（morning）與晚報（evening）可以發 LINE，send_report.py 檢查這個值
+      LINE_DEFER: '1'   # LINE 按鈕改由 line_button.yml 在網頁發佈完才發（2026-12-25 使用者要求）
       LINE_BROADCAST: '1'   # 發給官方帳號所有好友（家人加好友就收得到）；改成 '0' 只發給自己
       PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}   # 讀寫私人專案（持股、買賣紀錄）
     steps:
