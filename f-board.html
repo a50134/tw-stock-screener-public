@@ -95,7 +95,7 @@ svg.sp { width: 100%; height: auto; display: block; }
 </style>
 <main id="app">
   <div class="top"><h1>F 訊號戰情室</h1><span class="sub" id="asof">讀取中…</span><a class="back" href="https://claude.ai/artifact/76qrctNEtvfXHEMB9StVeF" target="_blank" rel="noopener">← 條件選股室</a></div>
-  <nav class="tabs" aria-label="分頁"><a class="tab" id="tab-report" href="#report">今晚報告</a><a class="tab" id="tab-am" href="#am">早上檢查</a><a class="tab" id="tab-f" href="#f">F 訊號名單</a></nav>
+  <nav class="tabs" aria-label="分頁"><a class="tab" id="tab-report" href="#report">今晚報告</a><a class="tab" id="tab-am" href="#am">早上檢查</a></nav>
   <div id="view"><div class="panel empty" id="loading">正在讀取…</div></div>
 </main>
 <script>
@@ -217,6 +217,26 @@ svg.sp { width: 100%; height: auto; display: block; }
   }
   function mkt(M) { return M.k ? candle(M.k, M.dates || [], {w: 640, h: 300, ma: M.ma}) : ''; }
   var filt = 'all';
+  /* 2026-12-25 使用者決定把 F 名單併進晚報：出手日判斷、績效追蹤、ETF 除息三塊放在「今晚報告」最下面，資料讀 f.json（每晚約 22:10 更新，名單本身已經在上面的全部名單裡） */
+  function fBlocks(J) {
+    var b = J.flag === '出手日' ? ['go', '出手日'] : J.flag === '訊號多' ? ['mid', '訊號多'] : ['no', '普通日'];
+    var h = '<section class="panel"><h2>今天是不是出手日（F 訊號）</h2><div class="status"><span class="badge ' + b[0] + '">' + esc(b[1]) + '</span>' +
+      '<div class="kv"><b>' + J.n + ' 檔</b><span>今天符合 F 的檔數</span></div>' +
+      '<div class="kv"><b class="' + cls(J.m5) + '">' + sgn(J.m5) + '</b><span>0050 近 5 天</span></div>' +
+      '<div class="kv"><b>' + J.dom + ' 日</b><span>訊號日（8～23 日較佳）</span></div></div>' +
+      '<p class="mood">' + esc(J.mood) + '</p><p class="note">資料日 ' + esc(J.date) + '。同日 F 訊號 8 檔以上且訊號日在月內 8～23 日叫出手日：回測勝率約 67%、每筆平均約 +4%；其他日子明顯較差。</p></section>';
+    (J.warn || []).forEach(function (w) { h += '<div class="alert ' + (/急跌/.test(w) ? '' : 'bad') + '">⚠️ ' + esc(w) + '</div>'; });
+    if ((J.dropped || []).length) h += '<div class="alert bad">已排除處置／注意股：' + J.dropped.map(function (x) { return esc(x.code + ' ' + x.name + '（' + x.why + '）'); }).join('、') + '</div>';
+    h += '<div class="cols"><section class="panel"><h2>📈 績效追蹤</h2>';
+    if ((J.track || []).length) h += '<ul class="plain">' + J.track.map(function (t) { return '<li>' + esc(t.replace(/^・/, '')) + '</li>'; }).join('') + '</ul>';
+    else h += '<p class="empty">今天開始記錄，還沒有結果。</p>';
+    h += '<p class="note">每晚名單記下來，用放寬賣法事後追蹤，是真實的事後結果。已出場至少幾十筆之前，先別下結論。</p></section>';
+    h += '<section class="panel"><h2>📅 近 14 天 ETF 除息</h2>';
+    if ((J.etf || []).length) h += '<div class="scroll"><table><tbody>' + J.etf.map(function (e) { return '<tr><td>' + esc(e.date) + '</td><td>' + esc(e.code + ' ' + e.name) + '</td><td>' + esc(e.cash || '—') + ' 元</td></tr>'; }).join('') + '</tbody></table></div>';
+    else h += '<p class="empty">近期沒有 ETF 除息預告。</p>';
+    h += '<p class="note">最後買進日是除息日的前一個交易日。</p></section></div>';
+    return h;
+  }
   function renderR(R) {
     setAsof(R.date);
     var h = '<section class="panel"><h2>大盤（0050）</h2>' + (R.market ? '<p class="sub">' + esc(R.market.note) + '</p>' + mkt(R.market) + '<p class="note">K 棒紅漲綠跌，彩色線是均線，下方是成交量（近 120 個交易日）</p>' : '<p class="empty">沒有大盤資料。</p>') +
@@ -228,6 +248,7 @@ svg.sp { width: 100%; height: auto; display: block; }
       [['all', '全部 ' + R.items.length], ['ok', '可買 ' + cnt.ok], ['wait', '等拉回 ' + cnt.wait], ['hold', '觀望 ' + cnt.hold]].map(function (a) { return '<button type="button" class="chip' + (filt === a[0] ? ' on' : '') + '" data-f="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div><div class="cards" id="rcards" style="margin-top:12px"></div></section>' +
       '<p class="note">收盤跌破停損就出場；國際風險高時只買一半。依固定規則計算，不是投資建議。</p>';
     view.innerHTML = h;
+    load('f.json').then(function (J) { var d = document.createElement('div'); d.className = 'fblocks'; d.style.cssText = 'display:flex;flex-direction:column;gap:16px'; d.innerHTML = fBlocks(J); view.appendChild(d); }).catch(function () {});
     function cards() {
       var lab = {ok: '可買', wait: '等拉回', hold: '觀望'};
       document.getElementById('rcards').innerHTML = R.items.filter(function (x) { return filt === 'all' || x.state === filt; }).map(function (x) {
@@ -291,10 +312,9 @@ svg.sp { width: 100%; height: auto; display: block; }
     document.getElementById('achips').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; afilt = b.getAttribute('data-f'); Array.prototype.forEach.call(document.querySelectorAll('#achips .chip'), function (c) { c.classList.toggle('on', c === b); }); cards(); });
   }
   function route() {
-    var r = location.hash === '#f' ? 'f' : location.hash === '#am' ? 'am' : 'report';
+    var r = location.hash === '#am' ? 'am' : 'report';  // 2026-12-25 使用者決定：F 訊號名單併進今晚報告，舊的 #f 連結也開今晚報告
     document.getElementById('tab-report').classList.toggle('on', r === 'report');
     document.getElementById('tab-am').classList.toggle('on', r === 'am');
-    document.getElementById('tab-f').classList.toggle('on', r === 'f');
     view.innerHTML = '<div class="panel empty">正在讀取…</div>';
     load({f: 'f.json', am: 'am.json', report: 'r.json'}[r]).then({f: render, am: renderA, report: renderR}[r]).catch(function () {
       view.innerHTML = '<div class="panel empty">' + {f: '讀不到今晚的名單，請稍後再試。', am: '今天早上的檢查還沒準備好，開盤（09:01）檢查跑完後會出現。', report: '今晚報告還沒準備好，每晚晚報跑完後會出現。'}[r] + '</div>';
