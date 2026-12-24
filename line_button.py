@@ -1,6 +1,7 @@
 """
 line_button.py - 網頁發佈完才發 LINE 按鈕（2026-12-25 使用者要求）
-用法：python line_button.py evening|morning [--force] [--dry-run]
+用法：python line_button.py evening|morning|weekly [--force] [--dry-run]
+- weekly（2026-12-24 使用者要求）：存股高息週報網頁（hy-data 的 hy.json）發佈到 F 戰情室後，LINE 發按鈕、Discord 發連結
 流程：Claude 例行工作把網頁發佈到 F 戰情室之後，執行 line_button.yml 呼叫這支；這裡才發 LINE（只有一則按鈕），所以點開一定是最新內容。
 - evening：site-data 的 report.json 要有 line_for（晚報有發送的那晚才會寫），而且還沒發過
 - morning：site-data 的 am.json 的 date 要是今天（休市日不會產生）、而且還沒發過
@@ -39,8 +40,8 @@ def flex(title, note, label, uri, small):
 
 
 def main():
-    if KIND not in ("evening", "morning"):
-        sys.exit("用法：python line_button.py evening|morning [--force] [--dry-run]")
+    if KIND not in ("evening", "morning", "weekly"):
+        sys.exit("用法：python line_button.py evening|morning|weekly [--force] [--dry-run]")
     try:
         base = open(os.path.join(DIR, "fboard_share.txt"), encoding="utf-8").read().strip().split("#")[0]
     except OSError:
@@ -56,6 +57,14 @@ def main():
             print("report.json 沒有 line_for（今晚晚報沒有發送、或網頁資料還沒產生），不發 LINE")
             return
         msg = flex("條件選股室｜%s 晚報" % key, "%s 的推薦、原因與 K 線圖都在網頁裡" % key, "打開今晚報告", base + "#report", "")
+    elif KIND == "weekly":
+        hy = show("hy-data", "hy.json")
+        if not hy:
+            print("hy-data 沒有 hy.json，不發")
+            return
+        key = hy["date"]
+        top = "、".join("%s %s" % (x["id"], x["name"]) for x in hy["items"][:3])
+        msg = flex("條件選股室｜存股高息週報", "資料到 %s。前 3 名：%s。10 檔的原因與日 K 線都在網頁裡" % (key, top), "打開存股週報", base + "#hy", "")
     else:
         am = show("site-data", "am.json") or {}
         key = am.get("date")
@@ -78,6 +87,11 @@ def main():
     r = subprocess.run([sys.executable, "send_report.py", "line_btn.txt", "--line-only", "--images-only", "--extra", "line_btn.json"], cwd=DIR, env=env)
     if r.returncode:
         sys.exit("LINE 發送失敗")
+    if KIND == "weekly":
+        import send_report
+        hook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+        if hook:
+            send_report.send_discord(hook, "📱 存股高息週報網頁版（資料到 %s）：%s#hy" % (key, base))
     st[KIND] = key
     with open(os.path.join(DIR, "line_sent.json"), "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False)

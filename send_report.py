@@ -184,7 +184,7 @@ def main():
         sys.exit("剪貼簿是空的：請先在網頁按「複製 Discord 格式」或「複製 LINE 格式」。")
     if not hook and not (token and (to or bc)):
         sys.exit("還沒設定 DISCORD_WEBHOOK_URL，或 LINE_CHANNEL_TOKEN 加 LINE_TO，請看檔案開頭的說明。")
-    if token and os.environ.get("LINE_KIND", "") not in ("morning", "evening"):
+    if token and os.environ.get("LINE_KIND", "") not in ("morning", "evening", "weekly"):  # weekly：2026-12-24 使用者要求存股週報也發 LINE（line_button.py）
         # 2026-12-25 使用者要求：除了早報和晚報，不要在 LINE 發。只有 morning.yml（早報）與 daily.yml（晚報）會設 LINE_KIND，其餘一律不發 LINE
         print("不是早報／晚報（沒有 LINE_KIND）：不發 LINE", file=sys.stderr)
         token = to = ""

@@ -95,7 +95,7 @@ svg.sp { width: 100%; height: auto; display: block; }
 </style>
 <main id="app">
   <div class="top"><h1>F 訊號戰情室</h1><span class="sub" id="asof">讀取中…</span><a class="back" href="https://claude.ai/artifact/76qrctNEtvfXHEMB9StVeF" target="_blank" rel="noopener">← 條件選股室</a></div>
-  <nav class="tabs" aria-label="分頁"><a class="tab" id="tab-report" href="#report">今晚報告</a><a class="tab" id="tab-am" href="#am">早上檢查</a></nav>
+  <nav class="tabs" aria-label="分頁"><a class="tab" id="tab-report" href="#report">今晚報告</a><a class="tab" id="tab-am" href="#am">早上檢查</a><a class="tab" id="tab-hy" href="#hy">存股週報</a></nav>
   <div id="view"><div class="panel empty" id="loading">正在讀取…</div></div>
 </main>
 <script>
@@ -311,13 +311,36 @@ svg.sp { width: 100%; height: auto; display: block; }
     cards();
     document.getElementById('achips').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; afilt = b.getAttribute('data-f'); Array.prototype.forEach.call(document.querySelectorAll('#achips .chip'), function (c) { c.classList.toggle('on', c === b); }); cards(); });
   }
+  /* 存股高息週報（2026-12-24 使用者：做成網頁版）：讀 hy.json，每週六更新 */
+  function renderH(Y) {
+    document.getElementById('asof').textContent = '資料日 ' + Y.date + '・每週六更新';
+    var B = Y.bt;
+    var h = '<section class="panel"><h2>存股高息週報</h2><p class="mood">符合條件 ' + Y.count + ' 檔，取殖利率高又波動小的前 ' + Y.items.length + ' 檔。和強勢股名單分開。</p>' +
+      (Y.first ? '' : '<p class="sub">本週新進：' + (Y.add.length ? Y.add.map(esc).join('、') : '沒有') + '／掉出前 10：' + (Y.drop.length ? Y.drop.map(function (x) { return esc(x.id + ' ' + x.name + (x.out20 ? '（也掉出前 20）' : '')); }).join('、') : '沒有') + '</p>') +
+      '<ul class="plain"><li>買：看中的下週照收盤價附近分批買，不追高。</li><li>賣：3、6、9、12 月底檢查，掉出前 20 名才換；回測沒有用停損。</li></ul>' +
+      '<p class="note">回測 2019～2026：抱 1 年有賺（含息）' + B.win + '%、實拿殖利率約 ' + B.cash + '%。10 檔組合年化 ' + sgn(B.port) + '、最大跌幅 ' + B.dd + '%；0056 ' + sgn(B.e0056) + '、0050 ' + sgn(B.e0050) + '（沒贏 0050）。沒算股利稅和二代健保，過去不代表未來。</p></section>';
+    h += '<div class="cards">';
+    Y.items.forEach(function (x, i) {
+      h += '<article class="card"><header><div><span class="nm">' + (i + 1) + '. ' + esc(x.name) + '</span><span class="cd">' + esc(x.id) + '</span></div>' + (x.cyc ? '<span class="tag">循環股</span>' : '') + '</header>' +
+        '<div><span class="px">' + x.px.toFixed(2) + '</span> <span class="' + cls(x.chg) + '">本週 ' + sgn(x.chg) + '</span></div>' +
+        '<div class="lv"><div><small>殖利率' + (x.stockdiv ? '（含配股）' : '') + '</small>' + x.yld.toFixed(1) + '%</div><div><small>本益比</small>' + x.pe.toFixed(1) + '</div><div><small>連續配息</small>' + x.years + ' 年</div></div>' +
+        candle(x.bars, Y.dates, {ma: x.ma}) +
+        '<ul class="facts"><li>近 12 個月營收 ' + sgn(x.rev, 0) + '・一年波動 ' + x.vol.toFixed(0) + '%' + (x.fill5 ? '・近年填息 ' + x.fill5[0] + '/' + x.fill5[1] + ' 次' : '') + '</li>' +
+        (x.fill ? '<li>' + esc(x.fill) + '</li>' : '') + (x.biz ? '<li>業務：' + esc(x.biz) + '</li>' : '') + (x.next ? '<li><b>下次除息：' + esc(x.next) + '</b></li>' : '') +
+        (x.news || []).map(function (n) { return '<li>公告：' + esc(n) + '</li>'; }).join('') + (x.risk ? '<li>風險：' + esc(x.risk) + '</li>' : '') + '</ul>' +
+        '<p class="advice buy">下週照 ' + x.px.toFixed(2) + ' 元附近分批買，不追高</p></article>';
+    });
+    h += '</div>';
+    view.innerHTML = h;
+  }
   function route() {
-    var r = location.hash === '#am' ? 'am' : 'report';  // 2026-12-25 使用者決定：F 訊號名單併進今晚報告，舊的 #f 連結也開今晚報告
+    var r = location.hash === '#am' ? 'am' : location.hash === '#hy' ? 'hy' : 'report';  // 2026-12-25 使用者決定：F 訊號名單併進今晚報告，舊的 #f 連結也開今晚報告
     document.getElementById('tab-report').classList.toggle('on', r === 'report');
     document.getElementById('tab-am').classList.toggle('on', r === 'am');
+    document.getElementById('tab-hy').classList.toggle('on', r === 'hy');
     view.innerHTML = '<div class="panel empty">正在讀取…</div>';
-    load({f: 'f.json', am: 'am.json', report: 'r.json'}[r]).then({f: render, am: renderA, report: renderR}[r]).catch(function () {
-      view.innerHTML = '<div class="panel empty">' + {f: '讀不到今晚的名單，請稍後再試。', am: '今天早上的檢查還沒準備好，開盤（09:01）檢查跑完後會出現。', report: '今晚報告還沒準備好，每晚晚報跑完後會出現。'}[r] + '</div>';
+    load({f: 'f.json', am: 'am.json', report: 'r.json', hy: 'hy.json'}[r]).then({f: render, am: renderA, report: renderR, hy: renderH}[r]).catch(function () {
+      view.innerHTML = '<div class="panel empty">' + {f: '讀不到今晚的名單，請稍後再試。', am: '今天早上的檢查還沒準備好，開盤（09:01）檢查跑完後會出現。', report: '今晚報告還沒準備好，每晚晚報跑完後會出現。', hy: '存股週報還沒準備好，每週六出刊。'}[r] + '</div>';
     });
   }
   window.addEventListener('hashchange', route);

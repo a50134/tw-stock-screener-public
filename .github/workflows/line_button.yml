@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: 'evening（晚報）或 morning（早報）'
+        description: 'evening（晚報）、morning（早報）或 weekly（存股週報）'
         required: true
         type: choice
-        options: [evening, morning]
+        options: [evening, morning, weekly]
       force:
         description: '已經發過也重發'
         type: boolean
@@ -35,6 +35,7 @@ jobs:
       LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
       LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
       LINE_BROADCAST: '1'
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
     steps:
       - uses: actions/checkout@v4

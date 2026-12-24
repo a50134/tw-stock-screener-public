@@ -70,7 +70,7 @@ def build(hist, hydir):
             "rev": float(d.REV[k, j]) * 100, "vol": float(d.VOL[k, j]) * 100, "fill": fill,
             "next": "%s 除息 %.2f 元" % (md(nx["ex"]), nx["cash"]) if nx and nx["ex"] > d.D[t] else None,
             "news": [n["title"] for n in nn[-2:]], "biz": p.get("biz") or BIZ.get(c, ""), "risk": p.get("risk", ""),
-            "bars": [[float(d.O[i, j]), float(d.HI[i, j]), float(d.LO[i, j]), float(d.C[i, j])] if np.isfinite(d.C[i, j]) else None for i in range(t - 59, t + 1)],
+            "bars": [[float(d.O[i, j]) if np.isfinite(d.O[i, j]) else float(d.C[i, j]), float(d.HI[i, j]), float(d.LO[i, j]), float(d.C[i, j]), float(np.nan_to_num(d.V[i, j]))] if np.isfinite(d.C[i, j]) else None for i in range(t - 59, t + 1)],
             "ma": {n: [float(np.nanmean(d.C[i - n + 1:i + 1, j])) if np.isfinite(d.C[i - n + 1:i + 1, j]).sum() >= n // 2 else None for i in range(t - 59, t + 1)] for n in (20, 60)},
             "cyc": c in cyc or "循環股" in p.get("cyc", "")})
     prev = load(os.path.join(hydir, "week.json"), {})
@@ -86,7 +86,7 @@ def build(hist, hydir):
         year = (dt.date.fromisoformat(d.D[t]) - dt.timedelta(days=365)).isoformat()
         cash = sum(c for i, c, _, _ in d.ev.get(j, []) if i <= t and d.D[i] > year)
         etf.append((e, px, cash / px * 100, float(d.TR[t, j] / d.TR[max(0, t - 5), j] - 1) * 100))
-    return {"date": d.D[t], "items": items, "count": int(m[k].sum()), "add": [x["id"] for x in add],
+    return {"date": d.D[t], "dates": d.D[t - 59:t + 1], "bt": BT, "items": items, "count": int(m[k].sum()), "add": [x["id"] for x in add],
             "drop": [{"id": c, "name": d.meta.get(c, [c])[0], "out20": c not in keep20} for c in drop], "etf": etf,
             "first": not before}
 
@@ -165,8 +165,7 @@ def chart(dr, x, y, w, item, f):
     for i, b in enumerate(bars):
         if not b:
             continue
-        o, h, l, c = b
-        o = o if o == o else c
+        o, h, l, c = b[:4]
         col = UP if c >= o else DOWN
         cx = x + step * (i + 0.5)
         dr.line([cx, py(h), cx, py(l)], fill=col, width=2)
@@ -225,6 +224,8 @@ def main():
     with open(os.path.join(out, "hy_latest.txt"), "w", encoding="utf-8") as f:
         f.write(text(r) + "\n")
     images(r, out)
+    with open(os.path.join(out, "hy.json"), "w", encoding="utf-8") as f:  # 網頁版（F 戰情室「存股週報」分頁）
+        json.dump(r, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     json.dump({"date": r["date"], "ids": [x["id"] for x in r["items"]]}, open(os.path.join(out, "week.json"), "w", encoding="utf-8"))
     print("週報已產生：%d 檔、資料到 %s" % (len(r["items"]), r["date"]))
 
