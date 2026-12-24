@@ -588,8 +588,10 @@ def main():
                 import report_web
                 rw = report_web.build(P, ld("data.json"), ld("stock_profiles.json", {}), notes=notes)
                 if rw:
-                    rw["line_for"] = rday  # 晚報有發送的那晚才有；LINE 按鈕等網頁發佈完才由 line_button.yml 發（2026-12-25）
-                    json.dump(rw, open(os.path.join(DIR, "report.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+                    rw["line_for"] = str(rday)  # 晚報有發送的那晚才有；LINE 按鈕等網頁發佈完才由 line_button.yml 發（2026-12-25）
+                    _rj = os.path.join(DIR, "report.json")  # 先寫暫存檔再換名：序列化失敗時不會留下寫到一半的 report.json（2026-12-24 line_for 是日期物件造成截斷）
+                    json.dump(rw, open(_rj + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+                    os.replace(_rj + ".tmp", _rj)
                     log("晚報網頁資料：%d 檔" % len(rw["items"]))
             except Exception as e2:
                 log("晚報網頁資料產生失敗，不影響發送：", e2)
