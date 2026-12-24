@@ -31,6 +31,7 @@ DROP = -0.10      # 個股 5 日跌幅門檻
 WINDOW = 30       # 大跌後追蹤幾個交易日
 TOP = 8
 LOTS = (0.3, 0.3, 0.4)
+D_STOP_TXT = "第 %d 個交易日跌破這波最低價再低 5%%"
 PICKS = []  # 2026-12-23 早上檢查網頁：每晚各段落列出的股票（結構化），daily_run 存進 sop_plan.json 的 extra，早上用開盤價判斷
 
 
@@ -194,15 +195,17 @@ def market_bottom(data, t, t0):
     return out
 
 
-def plan(s, t0, upto):
+def plan(s, t0, upto, info=None):
     """模擬 3-3-4：嚴格依序等第 1、2、3 批訊號（沒有第 1 批就不買）；跌破事件低點 −5% 停止加碼。
     回傳 [(批次, 日期索引, 價格)]"""
     c, o = s["c"], s["o"]
     got, low = [], min(c[t0 - 5:t0 + 1])
     for t in range(t0, min(upto, t0 + WINDOW) + 1):
-        low = min(low, c[t])
-        if got and c[t] < low * 0.95:
+        if got and c[t] < low * 0.95:  # 2026-12-24 修正：跟昨天為止的最低價比（原本先把今天收盤算進最低價再比，永遠不會觸發）
+            if info is not None:
+                info["stop"] = D_STOP_TXT % (t - t0 + 1)
             break
+        low = min(low, c[t])
         sg = signals(s, t0, t)
         n = len(got) + 1
         if n == 1 and 1 in sg:  # 使用者規定：一定要先出現「破整數關卡＋超賣背離」才開始買
@@ -477,11 +480,14 @@ def nightly(data, reg=None):
     L.append("大盤落地指標 %d／5：%s" % (n, "；".join(("✅" if ok else "⬜") + name + "（" + why + "）" for name, ok, why in mb)))
     L.append("→ " + ("3 個以上止跌訊號，可以照 3-3-4 分批進場" if n >= 3 else "止跌訊號還不夠，不要盲目摸底；中長線可以先小量（第 1 批），短線先等") + "；不開槓桿（不用融資、不用期貨）")
     for sc, s, why in cand[:TOP]:
-        got = plan(s, t0, t)
+        pinfo = {}
+        got = plan(s, t0, t, pinfo)
         sg = signals(s, t0, t)
         done = "已到第 %d 批" % len(got) if got else "還沒有買訊"
         today = "；今天：" + "、".join("第 %d 批 %s" % (k, v) for k, v in sorted(sg.items())) if sg else ""
         nxt = ["等破整數關卡＋超賣背離", "等站穩 5 日線＋融資大退", "等帶量長紅突破月線", "三批都到了"][len(got)]
+        if pinfo.get("stop") and len(got) < 3:
+            done, nxt, today = done + "，" + pinfo["stop"], "不再加碼，已買的照停損（買進價 −15%）", ""
         if warn:
             done, nxt, today = "系統性衰退警訊", "先不買，只觀察", ""
         L.append("・%s %s %s｜%s｜%s，下一步：%s%s" % (s["id"], s["name"], exits.px(s["c"][t]), why, done, nxt, today))

@@ -412,10 +412,16 @@ def nightly_rows(ex):
                 if stt["got"] >= 3 or stt["stopped"]:
                     continue
                 c = CF[:, j]
-                stt["low"] = min(stt["low"], c[t])
-                if stt["got"] and c[t] < stt["low"] * 0.95:  # 照程式：先更新最低再比，所以實際不會觸發
-                    stt["stopped"] = True
-                    continue
+                if FIX_STOP:  # 修好的版本：跟昨天為止的最低價比
+                    if stt["got"] and c[t] < stt["low"] * 0.95:
+                        stt["stopped"] = True
+                        continue
+                    stt["low"] = min(stt["low"], c[t])
+                else:  # 舊程式：先更新最低再比，所以實際不會觸發
+                    stt["low"] = min(stt["low"], c[t])
+                    if stt["got"] and c[t] < stt["low"] * 0.95:
+                        stt["stopped"] = True
+                        continue
                 n = stt["got"] + 1
                 fired = False
                 if n == 1:
@@ -447,6 +453,7 @@ def nightly_rows(ex):
     return rows
 
 
+FIX_STOP = os.environ.get("FIX_STOP") == "1"  # 2026-12-24：crash.plan() 的「跌破這波最低價再低 5% 不再加碼」修正前後比較
 STR["大跌撿好股 3-3-4"] = lambda: nightly_rows(dict(stop=0.15, maxd=60))
 STR["大跌撿好股（加 F 賣法）"] = lambda: nightly_rows(dict(stop=0.15, half=0.10, trail=0.15, maxd=90))
 
