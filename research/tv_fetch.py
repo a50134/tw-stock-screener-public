@@ -197,6 +197,10 @@ def main():
                "duration": e.get("duration"), "desc": e.get("description") or "", "chapters": [], "subs": ""}
         # 單支影片頁：YouTube 常擋 GitHub 的機器（要登入確認不是機器人），擋掉就只存搜尋頁的標題
         info = subprocess.run(YT + ["-J", "--skip-download", url], capture_output=True, text=True)
+        if info.returncode and any(k in info.stderr for k in ("Requested format is not available", "Premieres in", "live event", "This live event")):
+            # 2026-12-25：剛上傳還在處理（沒有可下載的格式）、首播還沒開始：不是被擋，不算連續被擋，下次再試
+            print("還不能下載（影片可能還在處理）：", e["show"], vid, flush=True)
+            continue
         if info.returncode:
             blocked += 1
             streak += 1
