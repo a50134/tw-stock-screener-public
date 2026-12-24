@@ -40,6 +40,12 @@ class Data:
                 j = self.idx.get(c)
                 if j is not None and r[3]:
                     self.C[t, j], self.O[t, j], self.V[t, j] = r[3], r[0] or r[3], r[4] or 0
+        self.HI, self.LO = self.C.copy(), self.C.copy()
+        for t, d in enumerate(self.D):
+            for c, r in days[d].items():
+                j = self.idx.get(c)
+                if j is not None and r[3]:
+                    self.HI[t, j], self.LO[t, j] = r[1] or r[3], r[2] or r[3]
         di = {d: t for t, d in enumerate(self.D)}
         self.CF = self.C.copy()
         for t in range(1, T):
