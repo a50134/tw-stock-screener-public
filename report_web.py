@@ -84,7 +84,7 @@ def build(plan, data, profiles, notes=None):
                       "f": f, "advice": clean(adv.replace("🟢 ", "").replace("🟡 ", "").replace("⚪ ", ""))})
     out = {"date": plan.get("date") or data.get("asOf", ""), "risk": plan.get("risk", ""), "items": items, "dates": data["dates"][max(0, t - 59):t + 1],
            "notes": [detail_img.clean(n) for n in (notes or [])]}
-    ex = []  # 其他策略段落列出的股票（2026-12-23 早上檢查網頁用：大跌撿好股、急跌日弱勢股、跌深晨星、跌深反彈、斷頭後法人接手、循環股）
+    ex = []  # 其他策略段落列出的股票（2026-12-23 早上檢查網頁用：大跌撿好股、急跌日弱勢股、跌深反彈；跌深晨星、斷頭後法人接手、循環股 2026-12-24 停掉）
     for p in plan.get("extra") or []:
         s = by.get(p.get("id"))
         if s:

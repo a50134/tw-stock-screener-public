@@ -22,7 +22,7 @@ import time
 import urllib.request
 
 # 2026-11-27 使用者要求「資料沒收齊不下結論」：只用 1.5 年（或 2018 年起）資料驗證的規則先暫停，等 10 年歷史（hist-data）驗證完再決定
-PAUSED = {"guard_drop", "dip_nightly", "rocket"}  # guard_drop：2026-11-28 回測沒比較好維持暫停；dip_nightly（好公司跌深抄底）、rocket（飆股前兆）：2026-12-22 策略總檢討停掉（使用者選「照建議全部改」）；futopt、handoff① 2026-11-28 回測通過恢復（research/full_bt.py）
+PAUSED = {"guard_drop", "dip_nightly", "rocket", "morning_star", "handoff", "cycle"}  # morning_star（跌深晨星）、handoff（斷頭後法人接手）、cycle（循環股大漲訊號）：2026-12-24 七套策略重測後停掉（使用者：「刪3套」；research/strat7_bt.py）；guard_drop：2026-11-28 回測沒比較好維持暫停；dip_nightly（好公司跌深抄底）、rocket（飆股前兆）：2026-12-22 策略總檢討停掉（使用者選「照建議全部改」）；futopt、handoff① 2026-11-28 回測通過恢復（research/full_bt.py）
 DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_DIR = os.path.join(DIR, "logs")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -458,7 +458,7 @@ def main():
         cycle = ""
         try:  # 循環股谷底轉強（復盤學到的規則）；每檔附建議
             import review
-            cycle = review.cycle_alerts(ld("data.json"), ld("stock_profiles.json", {}))
+            cycle = "" if "cycle" in PAUSED else review.cycle_alerts(ld("data.json"), ld("stock_profiles.json", {}))  # 2026-12-24 停掉（重測勝率 37%、搭 0050 年化 +5.2%）
             if cycle:
                 add(["report_discord.txt"], cycle)
                 log("循環股谷底轉強提醒已加入報告")
