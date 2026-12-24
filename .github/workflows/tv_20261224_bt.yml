@@ -1,0 +1,18 @@
+name: 12/21 57股市同學會說法回測（強勢股站上前高、月 K 雙長下影線）
+on:
+  workflow_dispatch:
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy
+      - run: git fetch -q --depth 1 origin hist-data && git worktree add -q /tmp/h FETCH_HEAD
+      - run: python -W ignore research/tv_20261224_bt.py /tmp/h/hist
