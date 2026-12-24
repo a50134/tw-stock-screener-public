@@ -131,7 +131,7 @@ def main():
             save(path, data)
     this = dt.date.today().year
     for y in range(2014, this + 1):
-        if y in data["years"] and y != this:
+        if y in data["years"] and y < this - 1:  # 今年、去年每次重抓
             continue
         rows, n = div_year(y)
         print("除權息", y, "上市", n[0], "上櫃", n[1], flush=True)
