@@ -82,4 +82,4 @@ STRAT = {
     },
 }
 
-ORDER = ["weak_dip", "handoff", "deep_rebound", "nightly", "cycle", "morning_star", "f"]
+ORDER = ["weak_dip", "deep_rebound", "nightly", "f"]  # 2026-12-24 停掉 handoff、cycle、morning_star（七套策略重測，使用者：「刪3套」）；STRAT 裡的說明先留著，舊名單才查得到

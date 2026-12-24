@@ -43,7 +43,7 @@ def build(data, cfg, plan, profiles, private=True):
         xt, _ = exits.build(data, cfg, profiles)
         if xt:
             R["sections"].append({"title": "🔔 持股賣出提醒（只有你看得到）", "intro": "", "items": [], "bullets": xt.split("\n")[1:]})
-    cyc = review.cycle_alerts(data, profiles)
+    cyc = ""  # 循環股大漲訊號 2026-12-24 七套策略重測後停掉（勝率 37%；使用者：「刪3套」），Word 也不放
     if cyc:
         cl = cyc.split("\n")
         R["sections"].append({"title": "🔄 循環股谷底轉強", "intro": cl[1] if len(cl) > 1 else "", "items": [], "bullets": [x.strip("・ ") for x in cl[2:]]})
