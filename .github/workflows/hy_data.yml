@@ -1,0 +1,35 @@
+name: 高息週報資料（本益比、除權息）
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [hy-data-build]
+
+concurrency: hy-data
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TZ: Asia/Taipei
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q requests
+      - name: 取歷史行情與已抓資料
+        run: |
+          git fetch -q --depth 1 origin hist-data && mkdir -p /tmp/h && git archive FETCH_HEAD hist | tar -x -C /tmp/h
+          git fetch -q --depth 1 origin hy-data && mkdir -p /tmp/hy && git show FETCH_HEAD:hy.json.gz > /tmp/hy/hy.json.gz || echo "第一次抓"
+      - run: python hy_fetch.py /tmp/h/hist /tmp/hy
+      - name: 存回 hy-data 分支（只留一個版本）
+        run: |
+          cd /tmp/hy
+          git init -q -b hy-data && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hy.json.gz && git commit -q -m "高息週報資料 $(date +%F)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" hy-data
