@@ -100,6 +100,12 @@ def div_year(y):
     return out, n
 
 
+def save(path, data):
+    with gzip.open(path + ".tmp", "wt", encoding="utf-8", compresslevel=6) as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(path + ".tmp", path)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, "hy.json.gz")
@@ -121,6 +127,8 @@ def main():
             data["pe"].pop(have.get(d[:7]), None)
             data["pe"][d] = x
         print("本益比", d, "上市", n[0], "上櫃", n[1], flush=True)
+        if i % 6 == 5:
+            save(path, data)
     this = dt.date.today().year
     for y in range(2014, this + 1):
         if y in data["years"] and y != this:
@@ -135,10 +143,10 @@ def main():
             data["div"].setdefault(code, []).append([d, c, p, q])
         if n[0] and n[1] and y not in data["years"]:
             data["years"].append(y)
+        save(path, data)
     for code in data["div"]:
         data["div"][code].sort()
-    with gzip.open(path, "wt", encoding="utf-8", compresslevel=9) as f:
-        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    save(path, data)
     print("完成：%d 個月、%d 檔有除權息" % (len(data["pe"]), len(data["div"])))
 
 

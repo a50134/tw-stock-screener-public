@@ -28,7 +28,9 @@ jobs:
           git fetch -q --depth 1 origin hy-data && mkdir -p /tmp/hy && git show FETCH_HEAD:hy.json.gz > /tmp/hy/hy.json.gz || echo "第一次抓"
       - run: python hy_fetch.py /tmp/h/hist /tmp/hy
       - name: 存回 hy-data 分支（只留一個版本）
+        if: always()
         run: |
+          [ -f /tmp/hy/hy.json.gz ] || exit 0
           cd /tmp/hy
           git init -q -b hy-data && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add hy.json.gz && git commit -q -m "高息週報資料 $(date +%F)"
