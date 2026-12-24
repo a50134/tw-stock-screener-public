@@ -4,9 +4,11 @@ research/momweek.py - 每週強勢股動能名單（2026-12-24 使用者：強�
   ① F 營收獲利訊號：月營收創 12 個月新高且年增 20%＋最新一季 EPS 為正且年增 20%＋收盤在月線上
   ② 近 120 個交易日漲幅贏 0050
   ③ 中小型：60 日平均成交金額排在前 300 名以外（仍要 20 日均量 500 張以上、非 ETF）
+  ④ 獲利主要來自本業（2026-12-24 使用者加）：最新一季營業利益 > 0 且占稅前淨利過半
+     （歷史資料沒有稅前淨利，用稅後淨利 ÷0.8 估，即 營業利益 ≥ 稅後淨利×0.625）
 名單＝這一週任一天收盤符合；🆕＝前兩週沒列過。下週第一個交易日開盤買（比上週最後收盤高 3% 以上不追）
-回測（2015～2026 全市場含已下市、扣成本、只算 🆕、每週取前 5 支、停損 15%）：990 筆、勝率 71%（2015～2020 74%、2021～2026 69%）、
-  每筆 +5.0%、賠的時候平均 -14%、最慘 -30%；平常抱 0050、訊號才拿 10% 買，年化 +28%（一直抱 0050 +15.1%）
+回測 research/weekly_core_bt.py（2015～2026 全市場含已下市、扣成本、只算 🆕、每週取前 5 支、停損 15%）：870 筆、勝率 72%（2015～2020 75%、2021～2026 70%）、
+  每筆 +5.6%、賠的時候平均 -14%、最慘 -30%；平常抱 0050、訊號才拿 10% 買，年化 +29%（一直抱 0050 +15.1%）
 用法：python research/momweek.py hist資料夾 > 檔案（MWDAY=YYYY-MM-DD 指定資料日，測試用）
 """
 import bisect
@@ -29,7 +31,44 @@ MC = B.ffill(B.MC[:, None])[:, 0]
 STOP, TOPN, BIG = 0.15, 5, 300
 START = "2026-12-21"  # 上線第一週，績效追蹤從這週算
 
-F = K.f_rev & K.f_eps & (C > K.MA20)
+CORE_RATIO = 0.625  # 營業利益 ≥ 稅後淨利×0.625 ≈ 占稅前淨利過半
+
+
+def core_mask(ratio=CORE_RATIO, quarters=1):
+    """最近 quarters 季合計：營業利益 > 0 且 ≥ ratio × 稅後淨利（生效日期跟 F 的 EPS 條件同一套）"""
+    fin = json.load(gzip.open(os.path.join(B.H, "fin.json.gz"), "rt", encoding="utf-8"))
+    pub = {1: "05-16", 2: "08-15", 3: "11-15"}
+    ix = {c: i for i, c in enumerate(CODES)}
+    m = np.zeros((T, S), bool)
+    for c, qs in fin.items():
+        j = ix.get(c)
+        if j is None:
+            continue
+        ev = []
+        for key in qs:
+            y, n = int(key[:4]), int(key[6])
+            d = "%04d-%s" % (y, pub[n]) if n < 4 else "%04d-03-31" % (y + 1)
+            vals = []
+            for i in range(quarters):
+                yy, nn = y, n - i
+                while nn <= 0:
+                    yy, nn = yy - 1, nn + 4
+                v = qs.get("%d-Q%d" % (yy, nn)) or {}
+                vals.append((v.get("op"), v.get("ni")))
+            good = all(o is not None and p is not None for o, p in vals)
+            if good:
+                op, ni = sum(o for o, _ in vals), sum(p for _, p in vals)
+                good = op > 0 and op >= ratio * ni
+            ev.append((d, good))
+        ev.sort()
+        for k, (d, good) in enumerate(ev):
+            if good:
+                t1 = bisect.bisect_left(D, ev[k + 1][0]) if k + 1 < len(ev) else T
+                m[bisect.bisect_left(D, d):t1, j] = True
+    return m
+
+
+F = K.f_rev & K.f_eps & (C > K.MA20) & core_mask()
 TV60 = B.ma(np.where((C > 0) & (B.V > 0), C * B.V, 0.0), 60)
 
 
@@ -127,34 +166,28 @@ def main():
     def wk(j):
         return (CF[t, j] / CF[days[0] - 1, j] - 1) * 100
 
-    L = ["📈 每週強勢股動能名單｜%s～%s 這週（資料到 %s）" % (D[days[0]][5:], D[t][5:], D[t]),
-         "",
-         "怎麼選：營收創新高＋獲利年增 20%＋站上月線，而且半年漲贏 0050 的中小型股。",
-         "過去成績（2015～2026 回測，每週前 5 支新股）：勝率 71%，每筆平均 +5.0%；賠的那幾筆平均 -14%，最慘 -30%。",
-         "怎麼買賣：下週一（或第一個交易日）開盤買，開高 3% 以上不追；停損 15%（收盤跌破，隔天開盤賣）；漲 10% 先賣一半、剩下停損拉到買進價；之後從最高收盤回落 15% 賣，最多抱 90 個交易日。"]
+    L = ["📈 強勢股週名單｜%s～%s" % (D[days[0]][5:], D[t][5:]),
+         "回測勝率 72%｜賠時平均 -14%",
+         "買：下週開盤，超過不追價就不買",
+         "賣：停損 15%；+10% 賣一半，剩下回落 15% 賣；最多 90 個交易日"]
     if MC[t] / MC[t - 5] - 1 <= -0.06:
-        L.append("⚠️ 0050 近 5 天跌超過 6%，大盤急跌，金額減半。")
+        L.append("⚠️ 大盤急跌，金額減半")
     if miss:
-        L.append("⚠️ 這次沒抓到：" + "、".join(miss) + "（沒查到，不代表沒事）")
-    L.append("")
-    if new:
-        L.append("🆕 本週新上榜（前兩週沒出現過），照贏 0050 幅度排：")
-    else:
-        L.append("🆕 本週沒有新上榜的股票。")
+        L.append("⚠️ 沒抓到：" + "、".join(miss) + "，下單前自己查")
+    L += ["", "🆕 本週新上榜 %d 支" % len(new)]
     for i, j in enumerate(new[:TOPN], 1):
         px = CF[t, j]
         e = E4[t, j]
-        fi, it = np.nansum(B.FI[days[0]:t + 1, j]), np.nansum(B.IT[days[0]:t + 1, j])
-        L += ["", "%d. %s（%s）" % (i, nm(j), FS.IND_NAME.get(ind.get(CODES[j], ""), "產業?")),
-              "收盤 %.2f（這週 %+.1f%%）" % (px, wk(j)),
-              "理由：%s｜半年比 0050 多漲 %.0f%%" % (yoy(j), ex[j] * 100),
-              "本益比 %s｜這週外資 %+d 張、投信 %+d 張" % ("%.1f" % (px / e) if e > 0 else "—", round(float(fi)), round(float(it))),
-              "不追價 %.2f 以上｜停損約 %.2f｜賣一半約 %.2f" % (px * 1.03, px * (1 - STOP), px * 1.10)]
-    line = lambda j: "・%s 收 %.2f（這週 %+.1f%%）" % (nm(j), CF[t, j], wk(j))  # noqa: E731
+        L += ["",
+              "**%d. %s**" % (i, nm(j)),
+              "收 %.2f（週 %+.1f%%）｜半年贏大盤 %.0f%%" % (px, wk(j), ex[j] * 100),
+              "%s｜本益比 %s" % (yoy(j).replace("月營收年增", "月營收"), "%.1f" % (px / e) if e > 0 else "—"),
+              "不追價 %.2f｜停損 %.2f｜賣半 %.2f" % (px * 1.03, px * (1 - STOP), px * 1.10)]
     if new[TOPN:]:
-        L += ["", "其他新上榜："] + [line(j) for j in new[TOPN:]]
+        L += ["", "其他新上榜：" + "、".join(nm(j) for j in new[TOPN:])]
     if old:
-        L += ["", "前兩週就在榜上、這週仍符合（回測勝率較低，約 62%）："] + [line(j) for j in old]
+        L += ["", "🔁 續留榜 %d 支（回測勝率約 63%%）" % len(old)]
+        L += ["｜".join(nm(j) for j in old[i:i + 3]) for i in range(0, len(old), 3)]
     if dropped:
         L += ["", "已排除處置／注意股：" + "、".join(nm(j) for j in dropped)]
     res = track(t)
@@ -168,7 +201,7 @@ def main():
         if run:
             s += "（帳面平均 %+.1f%%）" % (sum(run) / len(run) * 100)
         L += ["", s]
-    L += ["", "提醒：回測是從很多組合裡挑出來的，實際表現多半會差一點。新聞和重大訊息沒有納入，下單前自己看一下。"]
+    L += ["", "實際表現可能比回測差；下單前看一下新聞"]
     print("\n".join(L))
 
 
