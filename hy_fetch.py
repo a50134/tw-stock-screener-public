@@ -123,7 +123,12 @@ def main():
         if have.get(d[:7]) == d:
             continue
         x, n = pe_day(d)
-        if x:
+        latest = d == want[-1]
+        if latest and not all(n):
+            x, n = pe_day(d)
+            if not all(n):
+                raise SystemExit("最新一天的本益比有一個市場抓不到（%s），這次不出，避免名單漏掉整個市場" % d)
+        if x and all(n):
             data["pe"].pop(have.get(d[:7]), None)
             data["pe"][d] = x
         print("本益比", d, "上市", n[0], "上櫃", n[1], flush=True)
@@ -135,7 +140,12 @@ def main():
             continue
         rows, n = div_year(y)
         print("除權息", y, "上市", n[0], "上櫃", n[1], flush=True)
+        if not all(n):  # 有一個市場沒抓到：再試一次
+            rows, n = div_year(y)
         if not rows:
+            continue
+        if not all(n) and any(int(e[0][:4]) == y for v in data["div"].values() for e in v):
+            print("除權息", y, "有市場抓不到，保留原本的資料", flush=True)
             continue
         for code in list(data["div"]):
             data["div"][code] = [e for e in data["div"][code] if int(e[0][:4]) != y]
