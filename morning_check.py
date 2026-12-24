@@ -95,7 +95,23 @@ def send_morning(imgs):
             for x in imgs if os.path.basename(x) in links][:4]
     print("LINE 附加：圖卡 %d 張" % len(pics), flush=True)
     cmd = [py, "send_report.py", "morning_report.txt", "--line-only"]
-    if pics:
+    fboard = ""  # 2026-12-25 使用者要求：早報 LINE 也只發按鈕（點開看「早上檢查」網頁），沒有網址才退回圖卡／文字
+    try:
+        fboard = open(os.path.join(DIR, "fboard_share.txt"), encoding="utf-8").read().strip().split("#")[0]
+    except OSError:
+        pass
+    if fboard.startswith("https://"):
+        btn = {"type": "flex", "altText": "條件選股室｜早上檢查", "contents": {"type": "bubble",
+               "body": {"type": "box", "layout": "vertical", "contents": [
+                   {"type": "text", "text": "條件選股室｜早上檢查", "weight": "bold", "size": "lg"},
+                   {"type": "text", "text": "昨晚名單今天的開盤價、買賣點與選股策略都在網頁裡", "size": "sm", "color": "#666666", "wrap": True},
+                   {"type": "text", "text": "網頁約 09:15 前後更新；較早打開可能還是前一天的內容", "size": "xs", "color": "#999999", "wrap": True, "margin": "md"}]},
+               "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": [
+                   {"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": "打開早上檢查", "uri": fboard + "#am"}}]}}}
+        with open(os.path.join(DIR, "morning_extra.json"), "w", encoding="utf-8") as f:
+            json.dump([btn], f, ensure_ascii=False)
+        cmd += ["--images-only", "--extra", "morning_extra.json"]
+    elif pics:
         with open(os.path.join(DIR, "morning_extra.json"), "w", encoding="utf-8") as f:
             json.dump(pics, f, ensure_ascii=False)
         cmd += ["--images-only", "--extra", "morning_extra.json"]
@@ -241,7 +257,7 @@ def main():
         if pre and not dry:
             with open(os.path.join(DIR, "morning_report.txt"), "w", encoding="utf-8") as f:
                 f.write("☀️ 條件選股室｜%s\n%s" % (today.isoformat(), pre))
-            subprocess.run([sys.executable, "send_report.py", "morning_report.txt"], cwd=DIR, check=True)
+            send_morning([])  # Discord 文字＋LINE 按鈕（沒有圖卡）
             mark_sent("morning")
         if len(wids) > 1:  # 網頁一樣要等開盤價（LINE／Discord 上面已經照舊發了）
             if not now_mode:
