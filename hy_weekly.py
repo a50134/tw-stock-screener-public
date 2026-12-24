@@ -70,6 +70,8 @@ def build(hist, hydir):
             "rev": float(d.REV[k, j]) * 100, "vol": float(d.VOL[k, j]) * 100, "fill": fill,
             "next": "%s 除息 %.2f 元" % (md(nx["ex"]), nx["cash"]) if nx and nx["ex"] > d.D[t] else None,
             "news": [n["title"] for n in nn[-2:]], "biz": p.get("biz") or BIZ.get(c, ""), "risk": p.get("risk", ""),
+            "bars": [[float(d.O[i, j]), float(d.HI[i, j]), float(d.LO[i, j]), float(d.C[i, j])] if np.isfinite(d.C[i, j]) else None for i in range(t - 59, t + 1)],
+            "ma": {n: [float(np.nanmean(d.C[i - n + 1:i + 1, j])) if np.isfinite(d.C[i - n + 1:i + 1, j]).sum() >= n // 2 else None for i in range(t - 59, t + 1)] for n in (20, 60)},
             "cyc": c in cyc or "循環股" in p.get("cyc", "")})
     prev = load(os.path.join(hydir, "week.json"), {})
     before = prev.get("ids", [])
@@ -144,6 +146,37 @@ def card_lines(x):
     return L
 
 
+CH = 300  # K 線圖高度
+UP, DOWN, MA_COL = (192, 57, 43), (22, 122, 84), {20: (224, 138, 0), 60: (44, 98, 190)}
+
+
+def chart(dr, x, y, w, item, f):
+    """近 60 天日 K（紅漲綠跌）＋月線、季線"""
+    bars = item["bars"]
+    vals = [v for b in bars if b for v in (b[1], b[2])] + [v for L in item["ma"].values() for v in L if v]
+    hi, lo = max(vals), min(vals)
+    top, bot = y + 44, y + CH - 12
+    py = lambda v: bot - (v - lo) / ((hi - lo) or 1) * (bot - top)
+    dr.text((x, y + 6), "近 60 天日 K", font=f, fill=SUB)
+    dr.text((x + 230, y + 6), "月線", font=f, fill=MA_COL[20])
+    dr.text((x + 320, y + 6), "季線", font=f, fill=MA_COL[60])
+    dr.text((x + w, y + 6), "高 %.2f　低 %.2f" % (max(b[1] for b in bars if b), min(b[2] for b in bars if b)), font=f, fill=SUB, anchor="ra")
+    step = w / len(bars)
+    for i, b in enumerate(bars):
+        if not b:
+            continue
+        o, h, l, c = b
+        o = o if o == o else c
+        col = UP if c >= o else DOWN
+        cx = x + step * (i + 0.5)
+        dr.line([cx, py(h), cx, py(l)], fill=col, width=2)
+        dr.rectangle([cx - step * 0.34, py(max(o, c)), cx + step * 0.34, max(py(min(o, c)), py(max(o, c)) + 2)], fill=col)
+    for n, L in item["ma"].items():
+        pts = [(x + step * (i + 0.5), py(v)) for i, v in enumerate(L) if v]
+        if len(pts) > 1:
+            dr.line(pts, fill=MA_COL[int(n)], width=3)
+
+
 def images(r, out):
     paths = []
     probe = ImageDraw.Draw(Image.new("RGB", (10, 10)))
@@ -155,7 +188,7 @@ def images(r, out):
                 f = table_img.font(size, bold)
                 s = s.replace("📌 ", "")  # 圖卡字型沒有表情符號
                 rows += [(w, col, f, size) for w in wrap(probe, s, f, W - 110)]
-            cards.append((x, rows, 110 + sum(sz + 14 for *_, sz in rows) + 16))
+            cards.append((x, rows, 110 + sum(sz + 14 for *_, sz in rows) + CH + 16))
         h = 190 + sum(c[2] + 20 for c in cards) + 70
         im = Image.new("RGB", (W, h), BG)
         dr = ImageDraw.Draw(im)
@@ -174,6 +207,7 @@ def images(r, out):
             for s, c, f, size in rows:
                 dr.text((48, yy), s, font=f, fill=c)
                 yy += size + 14
+            chart(dr, 48, yy, W - 96, x, table_img.font(26))
             y += ch + 20
         dr.text((40, y + 6), "每季檢查一次，掉出前 20 名才換；回測不代表未來", font=table_img.font(28), fill=SUB)
         path = os.path.join(out, "hy_%d.png" % (p // PER_IMG + 1))
