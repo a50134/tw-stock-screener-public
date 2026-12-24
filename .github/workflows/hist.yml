@@ -1,9 +1,10 @@
-name: 全市場 10 年歷史（回測用，上市＋上櫃含已下市）
+name: 全市場 10 年歷史（回測用，上市＋上櫃含已下市；含自營商、借券、季財報）
 # 2026-11-26 使用者同意：補齊 2014 年起全部上市櫃股票的日K與法人買賣超，存到 hist-data 分支
 # 每 6 小時跑一次、每次最多約 5.5 小時，第一次全部補完約要 3～4 次；之後每次只補新的日子（幾分鐘）
+# 2026-12-25 使用者決定合併：自營商（原 dealer_hist.yml）、借券與大盤融資金額、季財報（原 extra_hist.yml）都併進這個流程，一天跑 2 次（台灣 19:23、05:23，第二次是補跑）；inst_repair.yml（外資投信 2014～2017 修復，已完成）與 cycle_study.yml 已刪除
 on:
   schedule:
-    - cron: '23 1,7,13,19 * * *'
+    - cron: '23 11,21 * * *'
   workflow_dispatch:
     inputs:
       start:
@@ -37,6 +38,14 @@ jobs:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
         run: python rev_hist.py /tmp/h/hist 2014 150 || echo "月營收失敗，下次再補"
       - run: python hist.py /tmp/h/hist "${{ inputs.start || '2014' }}" 250
+      - name: 自營商買賣超（證交所 T86、櫃買）
+        run: python dealer_hist.py /tmp/h/hist 300 || echo "自營商失敗，下次再補"
+      - name: 季財報（FinMind，2013 年起，含已下市）
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: python fin_hist.py /tmp/h/hist 120 || echo "季財報失敗，下次再補"
+      - name: 借券賣出餘額＋大盤融資金額（證交所、櫃買）
+        run: python sbl_hist.py /tmp/h/hist 200 || echo "借券失敗，下次再補"
       - name: 存回 hist-data 分支（只留一個版本，避免越存越大）
         working-directory: /tmp/h
         run: |

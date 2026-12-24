@@ -35,8 +35,7 @@ def flex(title, note, label, uri, small):
                 {"type": "text", "text": note, "size": "sm", "color": "#666666", "wrap": True}]
                 + ([{"type": "text", "text": small, "size": "xs", "color": "#999999", "wrap": True, "margin": "md"}] if small else [])},
             "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": [
-                {"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": label, "uri": uri}}] +
-                ([{"type": "button", "style": "secondary", "action": {"type": "uri", "label": "F 訊號名單", "uri": uri.split("#")[0] + "#f"}}] if KIND == "evening" else [])}}}
+                {"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": label, "uri": uri}}] }}}
 
 
 def main():

@@ -1,6 +1,7 @@
-name: 營收獲利訊號名單（每晚發 Discord）
+name: 營收獲利訊號名單（每晚算績效追蹤與網頁資料）
 # 2026-12-16 使用者同意：把「同日訊號多＋放寬賣法」加進每晚報告。用 hist-data 全市場資料算 F 名單，只發 Discord（不佔 LINE 額度、不含持股）
 # 2026-12-17 使用者要求參考台股戰情室：排除處置／注意股、同產業最多 4 檔、報酬風險比、績效追蹤（每晚名單存在 ftrack-data 分支，事後追蹤真實結果）、ETF 除息預告
+# 2026-12-25 使用者決定把 F 名單併進晚報：這個流程不再單獨發 F 名單到 Discord，只在背景算名單（給網頁「今晚報告」最下面的出手日、績效追蹤、ETF 除息三塊）、存績效追蹤記錄；營收連 3 個月成長參考名單照舊發 Discord
 # 時間：hist.yml 台灣 21:23 會補當天行情，所以排在 22:10；資料日不是今天時，訊息裡會寫出來
 on:
   schedule:
@@ -36,8 +37,6 @@ jobs:
           git show FETCH_HEAD:r3track.json > /tmp/ft/r3track.json 2>/dev/null || { rm -f /tmp/ft/r3track.json; echo "營收連 3 個月成長名單還沒有追蹤記錄，今晚開始"; }
       - name: 算名單
         run: python research/fsignal.py /tmp/h/hist > fsignal.txt && cat fsignal.txt
-      - name: 發 Discord（只發 Discord）
-        run: python send_report.py --discord-only fsignal.txt
       # 2026-12-24 使用者選「本益比便宜停損15%」：營收連 3 個月成長參考名單（research/r3signal.py），失敗也不影響上面的 F 名單
       - name: 營收連 3 個月成長參考名單
         continue-on-error: true
