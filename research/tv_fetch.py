@@ -15,7 +15,7 @@ import sys
 import time
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "tv"
-DAYS = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+DAYS = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 3
 # YouTube 登入資料（cookies.txt，存在 GitHub Secrets 的 YT_COOKIES）：有的話用備用帳號身分看影片，才抓得到字幕
 CK = os.environ.get("YT_COOKIES_FILE") or ""
 HAS_CK = bool(CK and os.path.exists(CK) and os.path.getsize(CK) > 100)
@@ -91,7 +91,8 @@ def vtt_text(path):
     return "".join(x if re.search(r"[，。！？]$", x) else x + "，" for x in out)
 
 
-KEEP_DAYS = 3  # 字幕全文保留天數（例行分析每天讀一次，3 天後刪掉）
+KEEP_DAYS = 14  # 保險用：逐字稿平常由每天的例行「讀完整集、做完報告」後用 --purge 刪掉；超過 14 天沒讀的才自動刪（2026-12-25 前是 3 天，補抓的舊集數會還沒讀就被刪）
+WEEKLY = {"財經週日趴": 28}  # 每週一集的節目往回看幾天（漏抓的會補）
 MAX_ASR = 8  # 每次最多語音辨識幾集（一集約 1 小時，辨識要 6～10 分鐘；四大節目每天約 5 集，2026-12-25 由 5 調到 8）
 _MODEL = []
 
@@ -143,10 +144,24 @@ def transcribe(url, tmp):
         return ""
 
 
+def purge(ids):
+    """讀完整集、做完報告後刪掉逐字稿全文，只留標題與日期（2026-12-25 使用者要求）：python research/tv_fetch.py 資料夾 --purge 影片代號 ..."""
+    for p in glob.glob(os.path.join(OUT, "*_*.json")):
+        if os.path.basename(p).split("_", 1)[1][:-5] in ids:
+            rec = json.load(open(p, encoding="utf-8"))
+            rec["subs"], rec["purged"] = "", True
+            json.dump(rec, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            print("已刪逐字稿：", rec.get("date"), (rec.get("title") or "")[:40])
+
+
+def norm(t):
+    return re.sub(r"\s+", "", t or "")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     keep = (dt.date.today() - dt.timedelta(days=KEEP_DAYS)).isoformat()
-    done = set()
+    done, titles = set(), set()
     for p in glob.glob(os.path.join(OUT, "*_*.json")):
         rec = json.load(open(p, encoding="utf-8"))
         if rec.get("subs") and (rec.get("date") or "9") < keep:
@@ -155,6 +170,7 @@ def main():
             json.dump(rec, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         if rec.get("subs") or rec.get("purged"):
             done.add(os.path.basename(p).split("_", 1)[1][:-5])  # 沒字幕的下次再試
+            titles.add(norm(rec.get("title")))
     since = (dt.date.today() - dt.timedelta(days=DAYS)).strftime("%Y%m%d")
     items = []
     for show, q, key in SHOWS:
@@ -175,6 +191,14 @@ def main():
                           "description": rec.get("desc")})
     seen = set()
     items = [e for e in items if not (e["id"] in seen or seen.add(e["id"]))]  # 同一支影片只處理一次
+    # 各節目輪流抓：被 YouTube 擋時才不會永遠只試到排第一的節目（2026-12-24 理財達人秀整天沒輪到）
+    nth = {}
+    for e in items:
+        nth[e["show"]] = nth.get(e["show"], -1) + 1
+        e["_k"] = nth[e["show"]]
+    items.sort(key=lambda e: e["_k"])
+    op = os.path.join(OUT, "old.json")  # 查過確定太舊的影片：以後不再問 YouTube（少問就比較不會被擋）
+    old = set(json.load(open(op, encoding="utf-8"))) if os.path.exists(op) else set()
     if not items:
         print("沒有搜尋到任何節目（YouTube 搜尋頁可能暫時失敗），只做清除")
         return
@@ -187,11 +211,12 @@ def main():
     n = 0
     for e in items:
         vid = e["id"]
-        if vid in done:
+        if vid in done or vid in old or norm(e.get("title")) in titles:  # 同一集重複上傳的只抓一次
             continue
+        lim = min(since, (dt.date.today() - dt.timedelta(days=WEEKLY.get(e["show"], 0))).strftime("%Y%m%d"))
         url = "https://www.youtube.com/watch?v=" + vid
         d = title_date(e.get("title"))
-        if d and d < since:  # 標題就看得出太舊：不去問 YouTube（問太多次會被當機器人擋）
+        if d and d < lim:  # 標題就看得出太舊：不去問 YouTube（問太多次會被當機器人擋）
             continue
         time.sleep(4)
         rec = {"show": e["show"], "title": e.get("title"), "date": "%s-%s-%s" % (d[:4], d[4:6], d[6:]) if d else "", "url": url,
@@ -223,20 +248,27 @@ def main():
                             "--sub-format", "vtt", "-o", tmp + "/%(id)s.%(ext)s", url], capture_output=True, text=True)
             subs = sorted(glob.glob(tmp + "/*.vtt"), key=lambda p: ("Hant" not in p and "TW" not in p, p))
             rec["subs"] = vtt_text(subs[0]) if subs else ""
-            if not rec["subs"] and asr_n < MAX_ASR and rec["date"].replace("-", "") >= since:
+            if not rec["subs"] and asr_n < MAX_ASR and rec["date"].replace("-", "") >= lim:
                 # 有些頻道（理財達人秀、週日趴）沒有字幕：下載聲音，用語音辨識（Whisper）轉成文字
                 asr_n += 1
                 rec["subs"] = transcribe(url, tmp)
                 rec["asr"] = bool(rec["subs"])
-        if not rec["date"] or rec["date"].replace("-", "") < since:
+        if not rec["date"] or rec["date"].replace("-", "") < lim:
+            old.add(vid)
+            json.dump(sorted(old), open(op, "w", encoding="utf-8"))
             continue
         json.dump(rec, open(os.path.join(OUT, "%s_%s.json" % (rec["date"], vid)), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         print("存好：", rec["date"], rec["title"][:50], "字幕 %d 字" % len(rec["subs"]))
         n += 1
+        if rec["subs"]:
+            titles.add(norm(rec["title"]))
     print("新增 %d 集；被 YouTube 擋 %d 次；語音辨識 %d 集" % (n, blocked, asr_n))
     if blocked and USE_CK:
         print("⚠️ 有登入資料還是被擋：登入資料可能過期了，請重新匯出 cookies 存到 YT_COOKIES")
 
 
 if __name__ == "__main__":
-    main()
+    if "--purge" in sys.argv:
+        purge(set(sys.argv[sys.argv.index("--purge") + 1:]))
+    else:
+        main()
