@@ -94,6 +94,11 @@ def send_morning(imgs):
     pics = [{"type": "image", "originalContentUrl": links[os.path.basename(x)], "previewImageUrl": links[os.path.basename(x)]}
             for x in imgs if os.path.basename(x) in links][:4]
     print("LINE 附加：圖卡 %d 張" % len(pics), flush=True)
+    if os.environ.get("LINE_DEFER") == "1":  # 2026-12-25：LINE 等早上檢查網頁發佈完才由 line_button.yml 發
+        print("LINE 延後：等網頁發佈後由 line_button.yml 發送", flush=True)
+        if not ok:
+            raise RuntimeError("Discord 發送失敗")
+        return
     cmd = [py, "send_report.py", "morning_report.txt", "--line-only"]
     fboard = ""  # 2026-12-25 使用者要求：早報 LINE 也只發按鈕（點開看「早上檢查」網頁），沒有網址才退回圖卡／文字
     try:
