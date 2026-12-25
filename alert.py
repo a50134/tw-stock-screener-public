@@ -396,6 +396,13 @@ def digest(cfg, prof, sell_plan=None, hours=30, per=8):
 def main():
     ld = lambda n, d=None: json.load(open(os.path.join(DIR, n), encoding="utf-8")) if os.path.exists(os.path.join(DIR, n)) else d
     cfg, prof = ld("sop_config.json", {}), ld("stock_profiles.json", {})
+    now = dt.datetime.now(TW)
+    if now.weekday() < 5:  # 休市日不查（2026-12-25 休市日誤跑）：先看休市表，開盤後再用報價日期確認
+        from daily_run import twse_holidays
+        from morning_check import closed_by_quote
+        if now.date() in twse_holidays() or (now.time() >= dt.time(9, 5) and closed_by_quote(now.date(), 2)):
+            print("今天休市，不檢查。")
+            return
     H = exits.holdings(cfg)
     sp = {x["id"]: x for x in (ld("sell_plan.json", {}) or {}).get("holds", [])}
     today = dt.datetime.now(TW).strftime("%Y-%m-%d")

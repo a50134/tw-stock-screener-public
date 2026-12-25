@@ -27,6 +27,24 @@ DIR = os.path.dirname(os.path.abspath(__file__))
 UA = {"User-Agent": "Mozilla/5.0"}
 
 
+QDAY = set()  # 報價的日期（YYYYMMDD）：休市日證交所回的是上一個交易日的報價
+
+
+def closed_by_quote(today, tries=4):
+    """09:01 之後大型股報價的日期都不是今天＝今天沒開盤（休市表漏列、颱風假）；抓不到報價時不下結論，回傳 False"""
+    for i in range(tries):
+        QDAY.clear()
+        try:
+            quotes(["2330", "2317", "0050"])
+        except Exception as e:
+            print("用報價日期判斷是否開盤失敗：", type(e).__name__, flush=True)
+        if today.strftime("%Y%m%d") in QDAY:
+            return False
+        if i < tries - 1:
+            time.sleep(20)
+    return bool(QDAY)
+
+
 def quotes(ids):
     """回傳 {代號: (開盤價, 最新價, 昨收)}；還沒成交的價格是 None"""
     out = {}
@@ -35,6 +53,8 @@ def quotes(ids):
         url = "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?json=1&delay=0&ex_ch=" + urllib.parse.quote(ch)
         with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20, context=ssl.create_default_context()) as r:
             for x in json.loads(r.read().decode("utf-8")).get("msgArray", []):
+                if x.get("d"):
+                    QDAY.add(str(x["d"]))
                 num = lambda v: float(v) if v not in (None, "", "-") else None
                 if x.get("c") and (num(x.get("o")) or num(x.get("z")) or num(x.get("y"))):
                     out[x.get("c")] = (num(x.get("o")), num(x.get("z")), num(x.get("y")))
@@ -241,6 +261,12 @@ def main():
     if P.get("date") != prev_day.isoformat() and not force:
         print("名單日期 %s 不是前一個交易日 %s，可能前一晚沒有執行，不發送。" % (P.get("date"), prev_day))
         return
+    if not force:  # 等到開盤後，用報價日期再確認一次今天真的有開盤
+        if not now_mode:
+            wait_open(today)
+        if dt.datetime.now().time() >= dt.time(9, 1) and closed_by_quote(today):
+            print("報價日期不是今天＝今天休市，不做開盤檢查。")
+            return
     import brief  # 只檢查前一晚精簡報告推薦的那幾檔（其餘前一晚已說先不建議）
     ok, wait, rest = brief.pick(P)
     rows = [r for r in ok + wait if r.get("lo") and r.get("chase") and r.get("stop")]

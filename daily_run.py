@@ -77,20 +77,44 @@ def twse_holidays():
     return _twse_holidays() | extra_holidays()
 
 
-def _twse_holidays():
-    try:
-        req = urllib.request.Request("https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule", headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=60, context=ssl.create_default_context()) as r:
-            rows = json.loads(r.read().decode("utf-8-sig"))
-        out = set()
-        for x in rows:  # 「開始交易日」「最後交易日」照常交易；放假、補假、市場無交易才算休市
+# 每年固定的國定假日（股市一定休市；農曆年、清明、端午、中秋與補假仍靠證交所的表）。
+# 2026-12-25 行憲紀念日：證交所的表沒列到今年 12/25，早上照舊跑了開盤檢查，所以多這一層保險
+FIXED_HOL = [(1, 1), (2, 28), (5, 1), (9, 28), (10, 10), (10, 25), (12, 25)]
+
+
+def _hol_days(rows):
+    """休市表的每一列 → 休市日。「開始交易日」「最後交易日」照常交易，不算休市；
+    rows 可以是 openapi 的字典（Name/Date/Description，民國日期）或網站版的清單（日期 YYYY-MM-DD、名稱、說明）"""
+    out = set()
+    for x in rows:
+        if isinstance(x, dict):
             name, desc, d = x.get("Name", ""), x.get("Description", ""), str(x.get("Date", ""))
-            if "交易日" not in name and ("放假" in desc or "補假" in desc or "無交易" in name):
-                out.add(dt.date(int(d[:3]) + 1911, int(d[3:5]), int(d[5:7])))
-        return out
-    except Exception as e:
-        log("查證交所休市日失敗，只用週末判斷：", e)
-        return set()
+            d = "%d-%s-%s" % (int(d[:-4]) + 1911, d[-4:-2], d[-2:]) if d.isdigit() and len(d) == 7 else d
+        else:
+            d, name, desc = str(x[0]), str(x[1]), str(x[2]) if len(x) > 2 else ""
+        if "交易日" not in name and ("放假" in desc or "補假" in desc or "無交易" in name):
+            try:
+                out.add(dt.date.fromisoformat(d))
+            except ValueError:
+                pass
+    return out
+
+
+def _twse_holidays():
+    y = dt.date.today().year
+    out = {dt.date(k, m, d) for k in (y - 1, y, y + 1) for m, d in FIXED_HOL}
+    for url in ("https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule",
+                "https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?response=json"):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=60, context=ssl.create_default_context()) as r:
+                j = json.loads(r.read().decode("utf-8-sig"))
+            got = _hol_days(j if isinstance(j, list) else j.get("data") or [])
+            log("證交所休市表：%d 天（%s～%s）" % (len(got), min(got) if got else "-", max(got) if got else "-"))
+            out |= got
+        except Exception as e:
+            log("查證交所休市日失敗，改用固定假日與週末判斷：", e)
+    return out
 
 
 STATE = os.path.join(DIR, "sent_state.json")  # 記錄當天是否已發送（雲端會存回專案，避免重複發送）
