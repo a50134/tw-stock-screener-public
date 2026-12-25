@@ -311,9 +311,9 @@ svg.sp { width: 100%; height: auto; display: block; }
     cards();
     document.getElementById('achips').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; afilt = b.getAttribute('data-f'); Array.prototype.forEach.call(document.querySelectorAll('#achips .chip'), function (c) { c.classList.toggle('on', c === b); }); cards(); });
   }
-  /* 存股高息週報（2026-12-24 使用者：做成網頁版）：讀 hy.json，每週六更新 */
+  /* 存股高息週報（2026-12-24 使用者：做成網頁版）：讀 hy.json，每週日晚上更新 */
   function renderH(Y) {
-    document.getElementById('asof').textContent = '資料日 ' + Y.date + '・每週六更新';
+    document.getElementById('asof').textContent = '資料日 ' + Y.date + '・每週日晚上更新';
     var B = Y.bt;
     var h = '<section class="panel"><h2>存股高息週報</h2><p class="mood">符合條件 ' + Y.count + ' 檔，取殖利率高又波動小的前 ' + Y.items.length + ' 檔。和強勢股名單分開。</p>' +
       (Y.first ? '' : '<p class="sub">本週新進：' + (Y.add.length ? Y.add.map(esc).join('、') : '沒有') + '／掉出前 10：' + (Y.drop.length ? Y.drop.map(function (x) { return esc(x.id + ' ' + x.name + (x.out20 ? '（也掉出前 20）' : '')); }).join('、') : '沒有') + '</p>') +
@@ -340,7 +340,7 @@ svg.sp { width: 100%; height: auto; display: block; }
     document.getElementById('tab-hy').classList.toggle('on', r === 'hy');
     view.innerHTML = '<div class="panel empty">正在讀取…</div>';
     load({f: 'f.json', am: 'am.json', report: 'r.json', hy: 'hy.json'}[r]).then({f: render, am: renderA, report: renderR, hy: renderH}[r]).catch(function () {
-      view.innerHTML = '<div class="panel empty">' + {f: '讀不到今晚的名單，請稍後再試。', am: '今天早上的檢查還沒準備好，開盤（09:01）檢查跑完後會出現。', report: '今晚報告還沒準備好，每晚晚報跑完後會出現。', hy: '存股週報還沒準備好，每週六出刊。'}[r] + '</div>';
+      view.innerHTML = '<div class="panel empty">' + {f: '讀不到今晚的名單，請稍後再試。', am: '今天早上的檢查還沒準備好，開盤（09:01）檢查跑完後會出現。', report: '今晚報告還沒準備好，每晚晚報跑完後會出現。', hy: '存股週報還沒準備好，每週日晚上出刊。'}[r] + '</div>';
     });
   }
   window.addEventListener('hashchange', route);

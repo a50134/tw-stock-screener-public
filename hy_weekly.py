@@ -1,6 +1,6 @@
 """
 hy_weekly.py - 存股高息版週報（2026-12-24 使用者要的：和強勢股分開、平常收集資訊、大約一週一版；只發 Discord）
-挑股規則與回測：research/hy_bt.py（Data.rule）。每週六早上出；手機看圖卡，文字是精簡版
+挑股規則與回測：research/hy_bt.py（Data.rule）。跟週日（或連假最後一天）晚報一起出；手機看圖卡，文字是精簡版
 用法：python hy_weekly.py hist資料夾 hy資料夾 輸出資料夾
      hy資料夾：hy.json.gz（hy_fetch.py）、news.json（hy_collect.py）、week.json（上一版名單，沒有就當第一版）
      輸出：hy_latest.txt、hy_1.png…、week.json
@@ -86,7 +86,7 @@ def build(hist, hydir):
         year = (dt.date.fromisoformat(d.D[t]) - dt.timedelta(days=365)).isoformat()
         cash = sum(c for i, c, _, _ in d.ev.get(j, []) if i <= t and d.D[i] > year)
         etf.append((e, px, cash / px * 100, float(d.TR[t, j] / d.TR[max(0, t - 5), j] - 1) * 100))
-    return {"date": d.D[t], "dates": d.D[t - 59:t + 1], "bt": BT, "items": items, "count": int(m[k].sum()), "add": [x["id"] for x in add],
+    return {"made": (dt.datetime.utcnow() + dt.timedelta(hours=8)).date().isoformat(), "date": d.D[t], "dates": d.D[t - 59:t + 1], "bt": BT, "items": items, "count": int(m[k].sum()), "add": [x["id"] for x in add],
             "drop": [{"id": c, "name": d.meta.get(c, [c])[0], "out20": c not in keep20} for c in drop], "etf": etf,
             "first": not before}
 

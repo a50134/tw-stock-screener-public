@@ -1,6 +1,7 @@
 """
 line_button.py - 網頁發佈完才發 LINE 按鈕（2026-12-25 使用者要求）
 用法：python line_button.py evening|morning|weekly [--force] [--dry-run]
+- 週末晚報（2026-12-25）：存股週報按鈕併在 evening 那一則；weekly 保留給手動用
 - weekly（2026-12-24 使用者要求）：存股高息週報網頁（hy-data 的 hy.json）發佈到 F 戰情室後，LINE 發按鈕、Discord 發連結
 流程：Claude 例行工作把網頁發佈到 F 戰情室之後，執行 line_button.yml 呼叫這支；這裡才發 LINE（只有一則按鈕），所以點開一定是最新內容。
 - evening：site-data 的 report.json 要有 line_for（晚報有發送的那晚才會寫），而且還沒發過
@@ -29,14 +30,15 @@ def show(branch, name):
     return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
 
 
-def flex(title, note, label, uri, small):
+def flex(title, note, label, uri, small, more=()):
     return {"type": "flex", "altText": title, "contents": {"type": "bubble",
             "body": {"type": "box", "layout": "vertical", "contents": [
                 {"type": "text", "text": "條件選股室", "weight": "bold", "size": "lg"},
                 {"type": "text", "text": note, "size": "sm", "color": "#666666", "wrap": True}]
                 + ([{"type": "text", "text": small, "size": "xs", "color": "#999999", "wrap": True, "margin": "md"}] if small else [])},
             "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": [
-                {"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": label, "uri": uri}}] }}}
+                {"type": "button", "style": "primary", "color": "#0D6C7B", "action": {"type": "uri", "label": label, "uri": uri}}]
+                + [{"type": "button", "style": "secondary", "action": {"type": "uri", "label": a, "uri": u}} for a, u in more]}}}
 
 
 def main():
@@ -50,13 +52,20 @@ def main():
         print("沒有 F 戰情室網址（私人專案的 fboard_share.txt），不發 LINE")
         return
     today = (dt.datetime.utcnow() + dt.timedelta(hours=8)).date().isoformat()
+    with_hy = None
     if KIND == "evening":
         rep = show("site-data", "report.json") or {}
         key = rep.get("line_for")
         if not key:
             print("report.json 沒有 line_for（今晚晚報沒有發送、或網頁資料還沒產生），不發 LINE")
             return
-        msg = flex("條件選股室｜%s 晚報" % key, "%s 的推薦、原因與 K 線圖都在網頁裡" % key, "打開今晚報告", base + "#report", "")
+        note, more = "%s 的推薦、原因與 K 線圖都在網頁裡" % key, []
+        hy = show("hy-data", "hy.json") or {}
+        if hy.get("made") and 0 <= (dt.date.fromisoformat(hy["made"]) - dt.date.fromisoformat(key[:10])).days <= 1:
+            with_hy = hy["date"]  # 週末晚報：存股高息週報併在同一則（2026-12-25 使用者要求），LINE 只算一次
+            note += "；本週的存股高息週報也出了"
+            more = [("打開存股週報", base + "#hy")]
+        msg = flex("條件選股室｜%s 晚報" % key, note, "打開今晚報告", base + "#report", "", more)
     elif KIND == "weekly":
         hy = show("hy-data", "hy.json")
         if not hy:
@@ -87,11 +96,11 @@ def main():
     r = subprocess.run([sys.executable, "send_report.py", "line_btn.txt", "--line-only", "--images-only", "--extra", "line_btn.json"], cwd=DIR, env=env)
     if r.returncode:
         sys.exit("LINE 發送失敗")
-    if KIND == "weekly":
+    if KIND == "weekly" or with_hy:
         import send_report
         hook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
         if hook:
-            send_report.send_discord(hook, "📱 存股高息週報網頁版（資料到 %s）：%s#hy" % (key, base))
+            send_report.send_discord(hook, "📱 存股高息週報網頁版（資料到 %s）：%s#hy" % (with_hy or key, base))
     st[KIND] = key
     with open(os.path.join(DIR, "line_sent.json"), "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False)

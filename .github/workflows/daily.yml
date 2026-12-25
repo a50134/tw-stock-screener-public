@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 360   # 清單＋全市場粗篩約 270 檔，FinMind 每小時額度用完會等待，可能要 3 小時左右
     outputs:
       site: ${{ steps.site.outcome }}   # 有打包網站（當天有新資料）才發佈
+      weekly: ${{ steps.wk.outputs.due }}   # 週末晚報有發送 → 接著發存股週報
     env:
       TZ: Asia/Taipei
       PYTHONIOENCODING: utf-8
@@ -72,6 +73,9 @@ jobs:
       - name: 取前一晚全市場營收獲利訊號名單（晚報「可買」改用 F，2026-12-20；拿不到就只用原本清單）
         run: git fetch -q --depth 1 origin ftrack-data && git show FETCH_HEAD:ftrack.json > ftrack_prev.json || { rm -f ftrack_prev.json; echo "沒有前一晚的 F 名單"; }
       - run: python daily_run.py ${{ inputs.force && '--force' || '' }} ${{ inputs.dry && '--dry-run' || '' }}
+      - name: 是不是週末晚報（要接著發存股週報）
+        id: wk
+        run: '[ -f weekly_due ] && echo due=1 >> "$GITHUB_OUTPUT" || true'
       - name: 保存隔天早上開盤檢查的名單
         if: success() && !inputs.dry
         run: |
@@ -153,3 +157,13 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@v4
+
+  # 存股高息週報跟週末晚報一起發（2026-12-25 使用者要求；原本週六早上單獨發）
+  weekly:
+    needs: report
+    if: needs.report.outputs.weekly == '1'
+    uses: ./.github/workflows/hy_weekly.yml
+    with:
+      mode: report
+      send: true
+    secrets: inherit
