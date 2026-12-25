@@ -688,6 +688,9 @@ def main():
         if size("report_line_private.txt"):
             run([py, "send_report.py", "report_line_private.txt", "--discord-only"] + [x for hi in hold_imgs for x in ("--attach", hi)], timeout=120)  # 持股與買賣只給自己：發 Discord，不佔 LINE 額度（你的完整版 Word 已在 Discord 附檔）
         mark_sent("daily", rday)
+        if (today - last).days >= 2:  # 週末／連假晚報發完 → daily.yml 接著發存股高息週報（2026-12-25 使用者要求合在一起發）
+            with open(os.path.join(DIR, "weekly_due"), "w", encoding="utf-8") as f:
+                f.write(str(rday))
         log("完成")
     except Exception as e:
         log("錯誤：", e)

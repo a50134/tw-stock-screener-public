@@ -1,11 +1,19 @@
 name: 存股高息版週報（只發 Discord）
 
-# 2026-12-24 使用者要的：平常收集資訊（週一～五 18:40）、每週六 08:13 出一版高息存股名單，只發 Discord
+# 2026-12-24 使用者要的：平常收集資訊（週一～五 18:40）、每週出一版高息存股名單
+# 2026-12-25 使用者要求：跟週日晚報一起發（daily.yml 週末晚報發完呼叫這支，不再週六單獨發）
 # 資料累積在 hy-data 分支；挑股規則與回測見 research/hy_bt.py
 on:
   schedule:
     - cron: '40 10 * * 1-5'   # 收集
-    - cron: '13 0 * * 6'      # 週報
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: report
+      send:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       mode:
@@ -29,7 +37,7 @@ jobs:
     env:
       TZ: Asia/Taipei
       PYTHONIOENCODING: utf-8
-      REPORT: ${{ (github.event.schedule == '13 0 * * 6' || inputs.mode == 'report') && '1' || '' }}
+      REPORT: ${{ inputs.mode == 'report' && '1' || '' }}
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +61,7 @@ jobs:
           rm -f /tmp/hy/hy_*.png
           python hy_weekly.py /tmp/h/hist /tmp/hy /tmp/hy
       - name: 發到 Discord
-        if: env.REPORT != '' && (github.event_name == 'schedule' || inputs.send)
+        if: env.REPORT != '' && inputs.send
         run: |
           python - <<'PY'
           import glob, os, send_report
