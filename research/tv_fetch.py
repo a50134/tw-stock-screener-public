@@ -154,6 +154,13 @@ def purge(ids):
             print("已刪逐字稿：", rec.get("date"), (rec.get("title") or "")[:40])
 
 
+def mark(vid, date, show, title):
+    """用 Firecrawl 讀完字幕的集數（2026-12-26 使用者同意）：只記標題與日期，之後不再重複抓：--mark 影片代號 日期 節目 標題"""
+    json.dump({"id": vid, "show": show, "title": title, "date": date, "subs": "", "asr": False, "purged": True, "via": "firecrawl"},
+              open(os.path.join(OUT, "%s_%s.json" % (date, vid)), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("已記錄讀過：", date, title[:40])
+
+
 def norm(t):
     return re.sub(r"\s+", "", t or "")
 
@@ -270,5 +277,7 @@ def main():
 if __name__ == "__main__":
     if "--purge" in sys.argv:
         purge(set(sys.argv[sys.argv.index("--purge") + 1:]))
+    elif "--mark" in sys.argv:
+        mark(*sys.argv[sys.argv.index("--mark") + 1:][:4])
     else:
         main()
