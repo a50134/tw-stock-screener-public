@@ -103,6 +103,10 @@ def fmt(v):
 
 def send_morning(imgs):
     """Discord：文字＋圖卡附檔（同時拿到圖片網址）；LINE 群發：只發圖卡（拿不到網址才發文字），同一次發送只算 1 則"""
+    import myweb
+    if myweb.on() and os.environ.get("LINE_DEFER") == "1":  # 2026-12-30 使用者要求：Discord 也改看網頁，發佈後由 line_button.yml 發連結
+        print("Discord 改發網頁連結：等網頁發佈後由 line_button.yml 發送", flush=True)
+        return
     py, lp = sys.executable, os.path.join(DIR, "discord_files.json")
     if os.path.exists(lp):
         os.remove(lp)
@@ -226,7 +230,24 @@ def finish_web(P, R, q, pre, RL, wids):
             except Exception as e:
                 print("網頁用報價第 %d 輪抓取失敗（%d 檔），稍後再試：" % (k + 1, len(miss[i:i + 20])), e, flush=True)
         time.sleep(10)
+    am = os.path.join(DIR, "am.json")
+    if os.path.exists(am):
+        os.remove(am)
     write_web(P, R, q, pre, rescue_lines(P, q) if RL is None else RL)
+    import myweb
+    if myweb.on() and "--dry-run" not in sys.argv and not os.path.exists(am):  # 網頁沒產生就不會有連結：補發文字
+        for n in ("morning_report.txt", "morning_private.txt"):
+            if os.path.exists(os.path.join(DIR, n)):
+                subprocess.run([sys.executable, "send_report.py", n, "--discord-only"], cwd=DIR, check=False)
+
+
+def save_mine(text, priv):
+    """我的戰情室「早上」分頁的資料（含持股，只存私人專案）；失敗不影響其他步驟"""
+    try:
+        import myweb
+        myweb.morning(text, priv)
+    except Exception as e:
+        print("我的戰情室早上資料產生失敗：", type(e).__name__, flush=True)
 
 
 def wait_open(today):
@@ -288,6 +309,7 @@ def main():
         if pre and not dry:
             with open(os.path.join(DIR, "morning_report.txt"), "w", encoding="utf-8") as f:
                 f.write("☀️ 條件選股室｜%s\n%s" % (today.isoformat(), pre))
+            save_mine("☀️ 條件選股室｜%s\n%s" % (today.isoformat(), pre), "")
             send_morning([])  # Discord 文字＋LINE 按鈕（沒有圖卡）
             mark_sent("morning")
         if len(wids) > 1:  # 網頁一樣要等開盤價（LINE／Discord 上面已經照舊發了）
@@ -333,7 +355,7 @@ def main():
         pass
     if pre:
         L += pre.splitlines() + [""]
-    priv = ""
+    priv, urgent = "", False
     if holds:
         hg = {"sell": [], "trim": [], "warn": [], "keep": []}
         for h in holds:
@@ -349,6 +371,7 @@ def main():
             for k in ("sell", "trim", "warn", "keep"):
                 H += hg[k]
             priv = "\n".join(H)
+            urgent = bool(hg["sell"] or hg["trim"])  # 開盤就要賣或減碼：不等網頁，馬上發 Discord
     RL = rescue_lines(P, q)
     if RL:
         L += RL + [""]
@@ -367,6 +390,7 @@ def main():
     print(text)
     with open(os.path.join(DIR, "morning_report.txt"), "w", encoding="utf-8") as f:
         f.write(text)
+    save_mine(text, priv)
     if priv:
         print("\n（持股開盤檢查只發 Discord，不印在公開的執行紀錄）")
         with open(os.path.join(DIR, "morning_private.txt"), "w", encoding="utf-8") as f:
@@ -387,7 +411,8 @@ def main():
         finish_web(P, R, q, pre, RL, wids)
         return
     send_morning(imgs)
-    if priv:
+    import myweb
+    if priv and (urgent or not myweb.on()):
         subprocess.run([sys.executable, "send_report.py", "morning_private.txt", "--discord-only"], cwd=DIR, check=False)  # 持股提醒只給自己：發 Discord，不佔 LINE 額度
     mark_sent("morning")
     finish_web(P, R, q, pre, RL, wids)

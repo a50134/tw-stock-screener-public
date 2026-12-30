@@ -540,6 +540,14 @@ def main():
                 log("週末綜合已加入報告")
             except Exception as e:
                 log("週末綜合失敗，略過：", e)
+        web_ok = False
+        try:  # 2026-12-30 使用者要求：Discord 的報告也改成網頁（含持股，只存私人專案；公開的執行紀錄不印內容）
+            import myweb
+            n_sec = myweb.evening(ld("data.json"), ld("sell_plan.json", {}), rday, expect)
+            web_ok = n_sec > 0 and myweb.on()
+            log("我的戰情室網頁資料：%d 段；Discord %s" % (n_sec, "改發網頁連結（網頁更新後才發）" if web_ok else "照舊發文字"))
+        except Exception as e:
+            log("我的戰情室網頁資料產生失敗，Discord 照舊發文字：", type(e).__name__)
         try:  # 精簡版：LINE 群發與 Discord 本文都用這份（一檔一行、每檔有建議）；完整版當 Discord 附檔
             import brief
             btext = brief.build(ld("sop_plan.json", {}), ld("data.json"), ld("stock_profiles.json", {}), cycle)
@@ -558,10 +566,14 @@ def main():
             log("今天所有策略都沒有選出股票、也沒有持股，不發送。")
             return
         att, imgs = ["report_discord.txt"], []
-        try:  # 完整版做成 Word 檔：你的完整版（含持股）＋家人的分享版（不含持股）
+        try:  # 完整版做成 Word 檔：你的完整版（含持股）＋家人的分享版（不含持股）；Discord 改看網頁後就不用做
+            if web_ok:
+                raise InterruptedError("Discord 改看網頁，不做 Word")
             import fullreport
             att = [os.path.relpath(fullreport.main(True), DIR), os.path.relpath(fullreport.main(False), DIR)]
             log("Word 檔：", "、".join(att))
+        except InterruptedError as e:
+            log(str(e))
         except Exception as e:
             log("Word 檔產生失敗，改附文字檔：", e)
         try:  # 推薦總表＋前幾檔「為什麼可以買」詳細原因，畫成四張圖（LINE 直接看，不用開檔案）
@@ -633,8 +645,10 @@ def main():
         cmd = [py, "send_report.py", "report_line.txt", "--discord-only"]
         for a in att + imgs:
             cmd += ["--attach", a]
+        web_ok = web_ok and os.path.exists(os.path.join(DIR, "report.json"))  # 晚報網頁資料沒產生就不會有連結，照舊發文字
         try:
-            run(cmd, timeout=180)  # Discord：本文精簡版＋Word 與總表圖片附檔（同時取得檔案網址給 LINE 用）
+            if not web_ok:
+                run(cmd, timeout=180)  # Discord：本文精簡版＋Word 與總表圖片附檔（同時取得檔案網址給 LINE 用）
         except Exception as e:  # Discord 失敗不影響 LINE
             log("Discord 發送失敗：", e)
         ex_pub = ex_priv = None
@@ -685,7 +699,7 @@ def main():
             log("LINE 圖片／按鈕準備失敗，只發文字：", e)
         if size("report_line.txt") and os.environ.get("LINE_DEFER") != "1":
             run([py, "send_report.py", "report_line.txt", "--line-only", "--images-only"] + (["--extra", "line_extra.json"] if ex_pub else []), timeout=120)  # 群發給所有好友
-        if size("report_line_private.txt"):
+        if size("report_line_private.txt") and not web_ok:
             run([py, "send_report.py", "report_line_private.txt", "--discord-only"] + [x for hi in hold_imgs for x in ("--attach", hi)], timeout=120)  # 持股與買賣只給自己：發 Discord，不佔 LINE 額度（你的完整版 Word 已在 Discord 附檔）
         mark_sent("daily", rday)
         if (today - last).days >= 2:  # 週末／連假晚報發完 → daily.yml 接著發存股高息週報（2026-12-25 使用者要求合在一起發）

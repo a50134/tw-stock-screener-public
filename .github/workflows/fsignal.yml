@@ -40,12 +40,12 @@ jobs:
       # 2026-12-24 使用者選「本益比便宜停損15%」：營收連 3 個月成長參考名單（research/r3signal.py），失敗也不影響上面的 F 名單
       - name: 營收連 3 個月成長參考名單
         continue-on-error: true
-        run: python research/r3signal.py /tmp/h/hist > r3signal.txt && cat r3signal.txt && python send_report.py --discord-only r3signal.txt
+        run: python research/r3signal.py /tmp/h/hist > r3signal.txt && cat r3signal.txt && cp r3signal.txt /tmp/ft/r3signal.txt   # 2026-12-30：不再單獨發 Discord，改放我的戰情室網頁
       - name: 存回績效追蹤記錄
         run: |
           cd /tmp/ft
           git init -q && git checkout -q -b ftrack-data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ftrack.json fsignal.json $(ls r3track.json r3signal.json 2>/dev/null) && git commit -q -m "績效追蹤 $(date +%F)"
+          git add ftrack.json fsignal.json $(ls r3track.json r3signal.json r3signal.txt 2>/dev/null) && git commit -q -m "績效追蹤 $(date +%F)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:ftrack-data

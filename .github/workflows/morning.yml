@@ -31,6 +31,7 @@ jobs:
       LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
       LINE_KIND: morning   # 只有早報（morning）與晚報（evening）可以發 LINE，send_report.py 檢查這個值
       LINE_DEFER: '1'   # LINE 按鈕改由 line_button.yml 在網頁發佈完才發（2026-12-25 使用者要求）
+      DISCORD_WEB: '1'   # Discord 的報告也改成網頁連結，一樣由 line_button.yml 發（2026-12-30 使用者要求）；改成 '0' 就恢復發文字
       LINE_BROADCAST: '1'   # 發給官方帳號所有好友（家人加好友就收得到）；改成 '0' 只發給自己
       PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}   # 讀寫私人專案（持股、買賣紀錄）
     steps:
@@ -60,6 +61,18 @@ jobs:
           git fetch -q --depth 1 origin site-data && git show FETCH_HEAD:market_hist.json > market_hist.json || rm -f market_hist.json
           git show FETCH_HEAD:report.json > report.json 2>/dev/null || rm -f report.json
       - run: python morning_check.py ${{ inputs.test && '--now --dry-run --force' || '' }}
+      - name: 我的戰情室早上資料存進私人專案（含持股；要在 am.json 之前，09:15 發佈時才拿得到）
+        if: success() && !inputs.test && hashFiles('priv/sop_config.json') != ''
+        continue-on-error: true
+        run: |
+          [ -f my_morning.json ] || exit 0
+          cp my_morning.json priv/
+          cd priv
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add my_morning.json
+          git commit -q -m "我的戰情室早上資料" || exit 0
+          for i in 1 2 3; do git pull -q --rebase --autostash && git push -q && break || sleep 5; done
       - name: 早上檢查網頁資料存進 site-data（F 訊號戰情室「早上檢查」分頁讀 am.json；只有選股與行情，沒有持股）
         if: success() && (!inputs.test || inputs.web)
         run: |
