@@ -55,7 +55,7 @@ jobs:
       - name: 發 LINE 按鈕
         run: python line_button.py ${{ inputs.kind }} ${{ inputs.force && '--force' || '' }} ${{ inputs.dry && '--dry-run' || '' }}
       - name: 記錄已發送（line-state 分支）
-        if: success() && !inputs.dry
+        if: ${{ !cancelled() && !inputs.dry }}   # LINE、Discord 有一邊失敗時，成功的那邊也要記錄
         run: |
           [ -f line_sent.json ] || exit 0
           git config user.name "github-actions[bot]"

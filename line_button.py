@@ -1,6 +1,7 @@
 """
 line_button.py - 網頁發佈完才發 LINE 按鈕（2026-12-25 使用者要求）
 用法：python line_button.py evening|morning|weekly [--force] [--dry-run]
+- 2026-12-30 起同時發 Discord 連結（我的戰情室＋F 戰情室），LINE 只有 F 戰情室、不會有私人網頁的連結
 - 週末晚報（2026-12-25）：存股週報按鈕併在 evening 那一則；weekly 保留給手動用
 - weekly（2026-12-24 使用者要求）：存股高息週報網頁（hy-data 的 hy.json）發佈到 F 戰情室後，LINE 發按鈕、Discord 發連結
 流程：Claude 例行工作把網頁發佈到 F 戰情室之後，執行 line_button.yml 呼叫這支；這裡才發 LINE（只有一則按鈕），所以點開一定是最新內容。
@@ -28,6 +29,32 @@ def show(branch, name):
     sh("git", "fetch", "-q", "--depth", "1", "origin", branch)
     r = sh("git", "show", "FETCH_HEAD:" + name)
     return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def mine_info(kind, key):
+    """我的戰情室（只有使用者能看）的網址，和這次的資料有沒有更新成功；內容不印出來（執行紀錄是公開的）"""
+    try:
+        url = open(os.path.join(DIR, "myboard_url.txt"), encoding="utf-8").read().strip().split("#")[0]
+    except OSError:
+        return "", False
+    try:
+        d = json.load(open(os.path.join(DIR, "priv", "my_evening.json" if kind == "evening" else "my_morning.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    return (url if url.startswith("https://") else ""), d.get("date") == key[:10]
+
+
+def discord_text(kind, key, base, hy):
+    """Discord 只發連結（2026-12-30 使用者：「discord的報告也改成網頁」）；沒有私人網頁網址就回傳空字串，不發"""
+    url, fresh = mine_info(kind, key)
+    if not url:
+        return ""
+    L = ["📱 **%s 早報**" % key if kind == "morning" else "📱 **%s 晚報**" % key]
+    L.append("🔒 持股與買賣（只有你能開）：<%s#%s>" % (url, kind) + ("" if fresh else "\n　⚠️ 這頁這次沒有更新成功，看到的是上一次的內容"))
+    L.append("📋 %s：<%s#%s>" % (("早上檢查", base, "am") if kind == "morning" else ("今晚選股報告", base, "report")))
+    if hy:
+        L.append("💰 存股週報（資料到 %s）：<%s#hy>" % (hy, base))
+    return "\n".join(L)
 
 
 def flex(title, note, label, uri, small, more=()):
@@ -82,11 +109,35 @@ def main():
             return
         msg = flex("條件選股室｜早上檢查", "昨晚名單今天的開盤價、買賣點與選股策略都在網頁裡", "打開早上檢查", base + "#am", "")
     st = show("line-state", "line_sent.json") or {}
-    if st.get(KIND) == key and not FORCE:
+    dkey = KIND + "_discord"
+    dtext = discord_text(KIND, key, base, with_hy) if KIND in ("evening", "morning") else ""
+    need_line, need_dc = FORCE or st.get(KIND) != key, bool(dtext) and (FORCE or st.get(dkey) != key)
+    if not need_line and not need_dc:
         print("%s %s 已經發過了，不重複發" % (KIND, key))
         return
     if DRY:
-        print("（試跑）會發：", json.dumps(msg, ensure_ascii=False)[:300])
+        print("（試跑）LINE %s：" % ("會發" if need_line else "已發過"), json.dumps(msg, ensure_ascii=False)[:300])
+        print("（試跑）Discord %s" % ("會發連結 %d 行" % len(dtext.splitlines()) if need_dc else "不發"))
+        return
+
+    def done(k):
+        st[k] = key
+        with open(os.path.join(DIR, "line_sent.json"), "w", encoding="utf-8") as f:
+            json.dump(st, f, ensure_ascii=False)
+
+    err = []
+    hook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    if need_dc and hook:  # Discord 和 LINE 各自記錄，一邊失敗不影響另一邊
+        try:
+            import send_report
+            send_report.send_discord(hook, dtext)
+            done(dkey)
+            print("已發 Discord 連結：%s %s" % (KIND, key))
+        except Exception as e:
+            err.append("Discord 發送失敗（%s）" % type(e).__name__)
+    if not need_line:
+        if err:
+            sys.exit("、".join(err))
         return
     with open(os.path.join(DIR, "line_btn.txt"), "w", encoding="utf-8") as f:
         f.write("條件選股室 %s 按鈕" % KIND)
@@ -95,16 +146,15 @@ def main():
     env = dict(os.environ, LINE_KIND=KIND)
     r = subprocess.run([sys.executable, "send_report.py", "line_btn.txt", "--line-only", "--images-only", "--extra", "line_btn.json"], cwd=DIR, env=env)
     if r.returncode:
-        sys.exit("LINE 發送失敗")
-    if KIND == "weekly" or with_hy:
+        sys.exit("、".join(err + ["LINE 發送失敗"]))
+    if (KIND == "weekly" or with_hy) and not dtext:  # 有 dtext 時週報連結已經在同一則
         import send_report
-        hook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
         if hook:
             send_report.send_discord(hook, "📱 存股高息週報網頁版（資料到 %s）：%s#hy" % (with_hy or key, base))
-    st[KIND] = key
-    with open(os.path.join(DIR, "line_sent.json"), "w", encoding="utf-8") as f:
-        json.dump(st, f, ensure_ascii=False)
+    done(KIND)
     print("已發 LINE 按鈕：%s %s" % (KIND, key))
+    if err:
+        sys.exit("、".join(err))
 
 
 if __name__ == "__main__":

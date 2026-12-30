@@ -36,6 +36,7 @@ jobs:
       LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
       LINE_KIND: evening   # 只有早報（morning）與晚報（evening）可以發 LINE，send_report.py 檢查這個值
       LINE_DEFER: '1'   # LINE 按鈕改由 line_button.yml 在網頁發佈完才發（2026-12-25 使用者要求）
+      DISCORD_WEB: '1'   # Discord 的報告也改成網頁連結，一樣由 line_button.yml 發（2026-12-30 使用者要求）；改成 '0' 就恢復發文字
       LINE_BROADCAST: '1'   # 發給官方帳號所有好友（家人加好友就收得到）；改成 '0' 只發給自己
       PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}   # 讀寫私人專案（持股、買賣紀錄）
     steps:
@@ -88,6 +89,7 @@ jobs:
         if: success() && !inputs.dry && hashFiles('priv/sop_config.json') != ''
         run: |
           python private_sync.py push priv
+          [ -f my_evening.json ] && cp my_evening.json priv/ || true   # 我的戰情室網頁資料（含持股）
           cd priv
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -165,5 +167,5 @@ jobs:
     uses: ./.github/workflows/hy_weekly.yml
     with:
       mode: report
-      send: true
+      send: false   # 2026-12-30：Discord 改看網頁，週報連結跟晚報同一則
     secrets: inherit
