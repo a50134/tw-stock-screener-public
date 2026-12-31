@@ -220,8 +220,8 @@ def write_web(P, R, q, pre, RL):
 def finish_web(P, R, q, pre, RL, wids):
     """LINE／Discord 發完後才補抓網頁其他股票的開盤價（不拖慢 09:05 前的發送），再寫 am.json"""
     q = dict(q or {})
-    for k in range(6):  # 證交所報價從 GitHub 常逾時：每 20 檔一批，失敗的批次 10 秒後再試，最多 6 輪
-        miss = [x for x in wids if not q.get(x)]
+    for k in range(12):  # 證交所報價從 GitHub 常逾時：每 20 檔一批，失敗的批次 10 秒後再試，最多 12 輪（約 2～3 分鐘，09:15 發佈前會完成）
+        miss = [x for x in wids if not q.get(x) or (q[x][0] is None and q[x][1] is None)]  # 只有昨收＝還沒成交，也要再抓（2026-12-31 有 21 檔沒開盤價）
         if not miss:
             break
         for i in range(0, len(miss), 20):
