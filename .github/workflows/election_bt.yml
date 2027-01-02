@@ -15,4 +15,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests
+      - run: pip install numpy && python research/tv_20270102_bt.py index
       - run: python research/election_bt.py
